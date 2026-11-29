@@ -4,6 +4,15 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- Quick answers for the browser extension: select an amount, a quantity, a sum or a date on a web page and the Arcade entry in the right-click menu shows the answer, such as "5 mi = 8.04672 km", "12 USD = 1,002.84 INR" (in your region's currency), "6*7 = 42" or "Friday, in 26 days". Box answers at once from its own converters while it runs; currency rates are kept for six hours.
+- Media Downloader has a Download audio only (MP3) preset, offered on videos and audio in the browser.
+
+### Changed
+
+- Built on Arcade Link 1.1.3.
+
 ### Fixed
 
 - On Hyprland the Island no longer gets shorter and shorter on its own, down to nothing. Its list was sized from the window, and on Hyprland the window is fitted to the Island, so each fit made the list and then the window smaller; the Island now sizes itself from its full space every time it opens.

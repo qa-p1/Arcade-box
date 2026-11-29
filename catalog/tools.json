@@ -7742,6 +7742,16 @@
           }
         ]
       },
+      "presets": [
+        {
+          "id": "audio",
+          "name": "Download audio only (MP3)",
+          "options": {
+            "media": "audio",
+            "audioFormat": "mp3"
+          }
+        }
+      ],
       "phrases": [
         "download a public video or audio stream",
         "save authorized online media",

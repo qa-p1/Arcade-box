@@ -42,6 +42,56 @@ pub(crate) fn typed_expression_tool(query: &str) -> Option<&'static str> {
     }
 }
 
+/// A quick answer for selected text (Box's `live` card action, `box.answer`): "5 mi" → "5 mi = 8.05 km",
+/// "12 USD" → "12 USD = 1,002.84 INR", "6*7" → "6*7 = 42", "2026-12-25" → "Friday, in 26 days". An error when the
+/// text is none of these, so a caller shows a plain menu entry instead. Only the currency rates may need the
+/// network, and they are kept for six hours.
+pub fn quick_answer(text: &str, cancelled: &AtomicBool) -> Result<String, String> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().count() > 120 || text.contains('\n') {
+        return Err("Not a quick answer".into());
+    }
+    let request = ToolRequest {
+        tool_id: String::new(),
+        inputs: Vec::new(),
+        options: Value::Object(Default::default()),
+    };
+    let headline = |value: Value| {
+        value["headline"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "Not a quick answer".to_owned())
+    };
+    if units::is_conversion(text) {
+        return headline(units::convert(&request, text)?);
+    }
+    if let Some(target) = units::counterpart(text) {
+        return headline(units::convert(&request, &format!("{text} to {target}"))?);
+    }
+    if currency::is_conversion(text) {
+        return headline(currency::convert(&request, text, cancelled)?);
+    }
+    if let Some((amount, from)) = currency::bare_amount(text) {
+        let to = currency::local_target(&from);
+        return headline(currency::convert(
+            &request,
+            &format!("{amount} {from} to {to}"),
+            cancelled,
+        )?);
+    }
+    if let Some(answer) = datetime::quick_date(text) {
+        return Ok(answer);
+    }
+    // A sum with a clear operator: "555-1234" or "2020-2021" are not subtractions.
+    if text.contains(['+', '*', '/', '^', '×', '÷']) && calculator::is_expression(text) {
+        let value = calculator::evaluate(text, false)?;
+        if let Some(result) = value["formatted"].as_str() {
+            return Ok(format!("{text} = {result}"));
+        }
+    }
+    Err("Not a quick answer".into())
+}
+
 pub fn execute(
     manifest: &ToolManifest,
     request: &ToolRequest,
@@ -147,5 +197,71 @@ fn format_money(value: f64) -> String {
     match fraction {
         Some(fraction) => format!("{sign}{grouped}.{fraction}"),
         None => format!("{sign}{grouped}"),
+    }
+}
+
+#[cfg(test)]
+mod quick_answer_tests {
+    use super::*;
+
+    fn answer(text: &str) -> Result<String, String> {
+        quick_answer(text, &AtomicBool::new(false))
+    }
+
+    #[test]
+    fn quick_answers_for_quantities_sums_and_dates() {
+        assert_eq!(answer("5 mi").unwrap(), "5 mi = 8.04672 km");
+        assert_eq!(answer(" 5 mi to km ").unwrap(), "5 mi = 8.04672 km");
+        assert!(
+            answer("72 F").unwrap().ends_with(" C"),
+            "{:?}",
+            answer("72 F")
+        );
+        assert!(answer("10 kg").unwrap().ends_with(" lb"));
+        assert_eq!(answer("6*7").unwrap(), "6*7 = 42");
+        assert!(answer("today").unwrap().ends_with(", today"));
+        assert!(answer("tomorrow").unwrap().ends_with(", tomorrow"));
+    }
+
+    #[test]
+    fn plain_text_gets_no_answer() {
+        for text in [
+            "hello",
+            "",
+            "555-1234",
+            "2020-2021",
+            "100%",
+            "see you at 5",
+            &"9".repeat(200),
+            "5 mi\nmore",
+        ] {
+            assert!(answer(text).is_err(), "{text:?} got {:?}", answer(text));
+        }
+    }
+
+    #[test]
+    fn bare_amounts_and_the_local_currency() {
+        assert_eq!(
+            currency::bare_amount("12 USD"),
+            Some(("12".into(), "USD".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("usd 12"),
+            Some(("12".into(), "USD".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("$1,250.50"),
+            Some(("1250.50".into(), "USD".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("₹1,000"),
+            Some(("1000".into(), "INR".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("9€"),
+            Some(("9".into(), "EUR".into()))
+        );
+        assert_eq!(currency::bare_amount("12 apples"), None);
+        assert_eq!(currency::bare_amount("$"), None);
     }
 }
