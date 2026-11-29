@@ -2,6 +2,23 @@
 
 Detail for `qa-p1/Arcade-catalog` › `dev/v1/PROGRESS.md`. Newest first.
 
+## 2026-11-29 (owner's computer) - 1.0.3 promoted from rc.1
+
+- 1.0.3 (#69, #70): the owner saw the Island shrink on its own on Hyprland, sometimes to nothing. Measured on their
+  Hyprland 0.56.2 with Box 1.0.2: 412 → 263 → 117 px over a few minutes. Cause: the suggestions and search lists were
+  `max-height: min(56dvh, 452px)`, and on Hyprland the window is fitted to the card (BR-2), so each fit shrank the
+  list and then the window; each reopening also re-read the shrunk window as the full canvas. The lists now take
+  their room from the full canvas, which island.rs sends with `island-shown`, and every show re-sends the card's area
+  so the window is fitted again (CI's Hyprland desktop caught the window staying at 740 px after reopening). Tests:
+  `tests/island-fit.mjs` (failed 402 → 330 px before) and `island_desktop.py` (height steady while open and across 3
+  reopenings). On the owner's desktop with a build of the branch: the same height on 20+ reopenings and 20 s open.
+- rc.1: Release run [46240700466](https://github.com/qa-p1/Arcade-box/actions/runs/46240700466) and Gates run
+  [46244639187](https://github.com/qa-p1/Arcade-box/actions/runs/46244639187) (previous v1.0.2) passed every job;
+  Promote run [46245582403](https://github.com/qa-p1/Arcade-box/actions/runs/46245582403). The AppImage, dmg, Windows
+  installer and SHA256SUMS are byte-identical to rc.1 (by GitHub's asset digests); only the channel, tag and notes
+  link differ in arcade-release.json and manifest.json, and the stable manifest is signed.
+- Next, 1.0.4: `box.answer` (quick answers for the browser, Link `live`) and the downloader's Audio only preset (#71).
+
 ## 2026-11-25 (cloud session) - 1.0.2 promoted from rc.1
 
 - 1.0.2 (#67, `6277dbc`): link-aware clipboard suggestions with the link prefilled, favourites and recents in the

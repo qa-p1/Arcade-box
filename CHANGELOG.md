@@ -4,6 +4,8 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-11-29
+
 ### Added
 
 - Quick answers for the browser extension: select an amount, a quantity, a sum or a date on a web page and the Arcade entry in the right-click menu shows the answer, such as "5 mi = 8.04672 km", "12 USD = 1,002.84 INR" (in your region's currency), "6*7 = 42" or "Friday, in 26 days". Box answers at once from its own converters while it runs; currency rates are kept for six hours.
@@ -13,9 +15,11 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 - Built on Arcade Link 1.1.3.
 
+## [1.0.3] - 2026-11-29
+
 ### Fixed
 
-- On Hyprland the Island no longer gets shorter and shorter on its own, down to nothing. Its list was sized from the window, and on Hyprland the window is fitted to the Island, so each fit made the list and then the window smaller; the Island now sizes itself from its full space every time it opens.
+- On Hyprland the Island no longer gets shorter and shorter on its own, down to nothing, and reopening it fits its window to it again (so the empty space below it no longer takes clicks). Its list was sized from the window, and on Hyprland the window is fitted to the Island, so each fit made the list and then the window smaller; the Island now sizes itself from its full space every time it opens.
 
 ## [1.0.2] - 2026-11-25
 
