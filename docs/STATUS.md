@@ -1,10 +1,16 @@
 # Arcade Box: status
 
+## 1.0.4 (released 2026-11-29)
+
+Box 1.0.4 is released, promoted from 1.0.4-rc.1 after all 13 gate jobs passed (previous 1.0.3) and checked against it
+with GitHub's asset digests. It adds quick answers for the browser extension (`box.answer`: amounts, units, times and
+dates in a selection's menu title) and **Download audio only (MP3)** on videos. Not yet seen in the released
+extension (it needs extension 1.0.0).
+
 ## 1.0.3 (released 2026-11-29)
 
 Box 1.0.3 is released, promoted from 1.0.3-rc.1 after every gate passed and checked byte for byte against it. On
 Hyprland the Island keeps its size instead of shrinking on its own, and is fitted to its card again after reopening.
-Merged for 1.0.4: quick answers for the browser extension (`box.answer`) and Download audio only (MP3).
 
 ## 1.0.2 (released 2026-11-25)
 
