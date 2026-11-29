@@ -2,6 +2,15 @@
 
 Detail for `qa-p1/Arcade-catalog` › `dev/v1/PROGRESS.md`. Newest first.
 
+## 2026-11-29 (cloud session) - 1.0.4 promoted from rc.1
+
+- 1.0.4 (#71, `box.answer` quick answers and Download audio only; #72 docs and version) tagged `v1.0.4-rc.1` on
+  4b9681b. [Release](https://github.com/qa-p1/Arcade-box/actions/runs/46250981022);
+  [Gates](https://github.com/qa-p1/Arcade-box/actions/runs/46255350012) passed all 13 jobs with `previous` v1.0.3;
+  [Promote](https://github.com/qa-p1/Arcade-box/actions/runs/46255992410). Checked with GitHub's asset digests: the
+  AppImage, dmg, installer and SHA256SUMS.txt are the rc's, the manifests differ only in channel, tag and notes, and
+  `manifest.json.sig` is only in stable.
+
 ## 2026-11-29 (owner's computer) - 1.0.3 promoted from rc.1
 
 - 1.0.3 (#69, #70): the owner saw the Island shrink on its own on Hyprland, sometimes to nothing. Measured on their
