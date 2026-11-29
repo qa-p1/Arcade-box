@@ -562,7 +562,10 @@ pub(crate) fn request_hide_island(
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .height;
-                    let _ = finish.emit("arcade://island-shown", fit_surface_size(&finish, 0.0, canvas).1);
+                    let _ = finish.emit(
+                        "arcade://island-shown",
+                        fit_surface_size(&finish, 0.0, canvas).1,
+                    );
                     state.hiding = false;
                 } else {
                     let _ = finish.emit("arcade://island-hidden", ());
