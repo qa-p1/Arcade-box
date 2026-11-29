@@ -198,6 +198,23 @@ try:
     check("A click below the search card reaches the window underneath (BR-2)", "box-test-other" in active,
           "the Island took it" if "box-test-other" not in active else "")
 
+    # The fitted window keeps its size while open and across reopenings: the card's room comes from the full
+    # canvas, never from the fitted viewport, or every fit shrank it further, down to nothing (owner, 2026-11-29).
+    fitted = island()["size"][1]
+    time.sleep(3)
+    later = island()["size"][1]
+    check("The fitted Island keeps its height while open", abs(later - fitted) <= 2, f"{fitted} px, then {later} px")
+    heights = []
+    for _ in range(3):
+        press()
+        island_hidden()
+        press()
+        if island_shown(10):
+            time.sleep(1.2)
+            heights.append(island()["size"][1])
+    check("The Island has the same height each time it reopens", len(heights) == 3 and all(abs(h - fitted) <= 2 for h in heights),
+          f"first {fitted} px, reopened {heights}")
+
     press()
     check("The shortcut closes the Island again", island_hidden())
 

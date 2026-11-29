@@ -125,7 +125,7 @@ button { color: inherit; }
 .link-pending { display: flex; align-items: center; gap: 8px; margin: 10px 12px 0 18px; padding: 6px 6px 6px 12px; border-radius: 8px; color: var(--ink-2); background: var(--surface-2); font-size: var(--fs-body); }
 .link-pending span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.search-panel, .context-panel { max-height: min(56dvh, 452px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; border-top: 1px solid var(--line); animation: fade-in 140ms ease-out both; }
+.search-panel, .context-panel { max-height: min(calc(var(--island-canvas, 100dvh) * .56), 452px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; border-top: 1px solid var(--line); animation: fade-in 140ms ease-out both; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .search-result, .context-suggestion { display: flex; align-items: center; width: 100%; min-height: 50px; gap: 12px; padding: 8px 44px 8px 10px; border: 0; border-radius: 12px; color: inherit; text-align: left; background: transparent; cursor: pointer; transition: background-color 80ms ease; }
 .context-suggestion { padding-right: 10px; }

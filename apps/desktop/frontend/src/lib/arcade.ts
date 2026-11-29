@@ -388,9 +388,11 @@ export async function watchIslandFocus(handler: (focused: boolean) => void): Pro
   return getCurrentWindow().onFocusChanged(({ payload }) => handler(payload));
 }
 
-export async function watchIslandShown(handler: () => void): Promise<() => void> {
+/** The Island was shown; `canvas` is its full canvas height (logical px), which on Hyprland the window may not have
+ * yet (BR-2: the window is fitted to the card), so the page never reads it from the viewport. */
+export async function watchIslandShown(handler: (canvas: number | null) => void): Promise<() => void> {
   if (!isDesktopRuntime()) return () => {};
-  return listen('arcade://island-shown', handler);
+  return listen<unknown>('arcade://island-shown', ({ payload }) => handler(typeof payload === 'number' && payload > 0 ? payload : null));
 }
 
 /** Another Arcade app opened the Island with its input ("More in Arcade Box…"). */

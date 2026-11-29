@@ -17,6 +17,8 @@ const fixture = {
   // 'running' keeps a started job going, for the running-job checks.
   jobStatus: 'succeeded' as 'succeeded' | 'running',
   jobs: [] as unknown[],
+  /** How many times the page sent the Island's input region (BR-2 fitting). */
+  regions: 0,
   emit,
 };
 
@@ -117,8 +119,8 @@ mockIPC((command, args) => {
     case 'screen_capture_status': return { captureAvailable: false, recordingAvailable: false, message: 'Use the native app for capture.' };
     case 'screen_recording_status': return { recording: false };
     case 'paste_plain_status': case 'window_pin_status': return { available: false };
-    case 'island_ready': void emit('arcade://island-shown'); return;
-    case 'set_island_input_region': return;
+    case 'island_ready': void emit('arcade://island-shown', window.innerHeight); return;
+    case 'set_island_input_region': fixture.regions += 1; return;
     case 'set_surface_mode': case 'set_preference': case 'set_favorite': case 'hide_island': case 'dashboard_ready': case 'open_dashboard': case 'open_tool_in_island': return;
     case 'overlap_state': return { lensCapture: false, lensActions: false, clipboardPick: false };
     case 'shortcut_owner': case 'save_folder': return null;

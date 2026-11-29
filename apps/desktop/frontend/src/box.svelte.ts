@@ -329,12 +329,13 @@ export function createBox() {
     queueInputRegion();
   });
 
-  // BR-2: on Hyprland the native window shrinks to the card, so the card's room comes from the full canvas the
-  // window had when it was shown, never from the (smaller) current viewport.
+  // BR-2: on Hyprland the native window shrinks to the card, so the card's room comes from the full canvas, which
+  // the native side sends when it shows the Island, never from the (smaller) current viewport: a card sized from the
+  // viewport shrinks with each fit, and the window with it, down to nothing.
   let canvasHeight = 0;
-  function islandCanvas(shown = false): void {
+  function islandCanvas(shown?: number | null): void {
     if (surface === 'dashboard') return;
-    canvasHeight = shown ? window.innerHeight : Math.max(canvasHeight, window.innerHeight);
+    canvasHeight = shown ? shown : Math.max(canvasHeight, window.innerHeight);
     document.documentElement.style.setProperty('--island-canvas', `${canvasHeight}px`);
   }
 
@@ -411,7 +412,14 @@ export function createBox() {
       }).catch((error) => (catalogError = messageOf(error)));
     } else {
       void Promise.all([
-        watchIslandShown(() => { islandCanvas(true); void revealIsland(); }),
+        watchIslandShown((canvas) => {
+          islandCanvas(canvas ?? window.innerHeight);
+          // The native side set the window back to the full canvas: send the card's area again, even unchanged,
+          // so it is fitted to the card once it is mapped (BR-2; its own fit at show can come before the map).
+          appliedInputRegion = '';
+          queueInputRegion();
+          void revealIsland();
+        }),
         watchIslandHiding(() => {
           islandShell?.getAnimations().forEach((animation) => animation.cancel());
           dismissing = true;
