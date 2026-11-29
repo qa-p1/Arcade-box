@@ -115,10 +115,14 @@ pub(super) fn bare_amount(text: &str) -> Option<(String, String)> {
     };
     let number = |s: &str| {
         let s = s.trim();
-        (!s.is_empty() && s.replace(',', "").parse::<f64>().is_ok_and(f64::is_finite)).then(|| s.replace(',', ""))
+        (!s.is_empty() && s.replace(',', "").parse::<f64>().is_ok_and(f64::is_finite))
+            .then(|| s.replace(',', ""))
     };
     let known = |code: &str| {
-        code.len() == 3 && ISO_4217.split_whitespace().any(|iso| iso.eq_ignore_ascii_case(code))
+        code.len() == 3
+            && ISO_4217
+                .split_whitespace()
+                .any(|iso| iso.eq_ignore_ascii_case(code))
     };
     if let Some(first) = text.chars().next() {
         if let Some(code) = symbol(first) {
@@ -173,12 +177,16 @@ pub(super) fn local_target(from: &str) -> String {
         "ZA" => "ZAR",
         "TR" => "TRY",
         "RU" => "RUB",
-        "DE" | "FR" | "ES" | "IT" | "NL" | "BE" | "AT" | "IE" | "PT" | "FI" | "GR" | "SK" | "SI" | "EE"
-        | "LV" | "LT" | "LU" | "MT" | "CY" | "HR" => "EUR",
+        "DE" | "FR" | "ES" | "IT" | "NL" | "BE" | "AT" | "IE" | "PT" | "FI" | "GR" | "SK"
+        | "SI" | "EE" | "LV" | "LT" | "LU" | "MT" | "CY" | "HR" => "EUR",
         _ => "USD",
     };
     if from.eq_ignore_ascii_case(local) {
-        if local == "USD" { "EUR".into() } else { "USD".into() }
+        if local == "USD" {
+            "EUR".into()
+        } else {
+            "USD".into()
+        }
     } else {
         local.into()
     }

@@ -106,8 +106,8 @@ pub(super) fn counterpart(text: &str) -> Option<&'static str> {
         "ft" | "foot" | "feet" | "'" | "yd" | "yard" | "yards" => "m",
         "m" | "meter" | "meters" | "metre" | "metres" => "ft",
         "in" | "inch" | "inches" | "\"" => "cm",
-        "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" | "mm" | "millimeter"
-        | "millimeters" | "millimetre" | "millimetres" => "in",
+        "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" | "mm"
+        | "millimeter" | "millimeters" | "millimetre" | "millimetres" => "in",
         "lb" | "lbs" | "pound" | "pounds" | "st" | "stone" | "stones" => "kg",
         "kg" | "kilogram" | "kilograms" => "lb",
         "oz" | "ounce" | "ounces" => "g",

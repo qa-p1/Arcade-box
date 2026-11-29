@@ -729,7 +729,12 @@ pub fn answer(request: &InvokeRequest) -> Result<InvokeResult, LinkError> {
         .inputs
         .first()
         .and_then(|c| c.text.as_deref())
-        .ok_or_else(|| LinkError::new(arcade_link::ErrorCode::UnsupportedInput, "Quick answers need text"))?;
+        .ok_or_else(|| {
+            LinkError::new(
+                arcade_link::ErrorCode::UnsupportedInput,
+                "Quick answers need text",
+            )
+        })?;
     let cancelled = std::sync::atomic::AtomicBool::new(false);
     crate::converter_tools::quick_answer(text, &cancelled)
         .map(InvokeResult::message)
@@ -1623,10 +1628,16 @@ mod tests {
         // vips isn't in the (empty) cache: shown as unavailable, with a reason.
         assert!(!webp.available && webp.reason.is_some());
         assert!(all.iter().any(|a| a.id == "box.open" && a.interactive));
-        let quick = all.iter().find(|a| a.id == ANSWER_ACTION).expect("the quick answer is on the card");
+        let quick = all
+            .iter()
+            .find(|a| a.id == ANSWER_ACTION)
+            .expect("the quick answer is on the card");
         assert!(quick.is_live(), "{quick:?}");
         assert!(
-            !quick.surfaces().iter().any(|s| arcade_link::manifest::surface::ALL.contains(s)),
+            !quick
+                .surfaces()
+                .iter()
+                .any(|s| arcade_link::manifest::surface::ALL.contains(s)),
             "kept out of menus: {:?}",
             quick.surfaces()
         );

@@ -73,7 +73,11 @@ pub fn quick_answer(text: &str, cancelled: &AtomicBool) -> Result<String, String
     }
     if let Some((amount, from)) = currency::bare_amount(text) {
         let to = currency::local_target(&from);
-        return headline(currency::convert(&request, &format!("{amount} {from} to {to}"), cancelled)?);
+        return headline(currency::convert(
+            &request,
+            &format!("{amount} {from} to {to}"),
+            cancelled,
+        )?);
     }
     if let Some(answer) = datetime::quick_date(text) {
         return Ok(answer);
@@ -208,7 +212,11 @@ mod quick_answer_tests {
     fn quick_answers_for_quantities_sums_and_dates() {
         assert_eq!(answer("5 mi").unwrap(), "5 mi = 8.04672 km");
         assert_eq!(answer(" 5 mi to km ").unwrap(), "5 mi = 8.04672 km");
-        assert!(answer("72 F").unwrap().ends_with(" C"), "{:?}", answer("72 F"));
+        assert!(
+            answer("72 F").unwrap().ends_with(" C"),
+            "{:?}",
+            answer("72 F")
+        );
         assert!(answer("10 kg").unwrap().ends_with(" lb"));
         assert_eq!(answer("6*7").unwrap(), "6*7 = 42");
         assert!(answer("today").unwrap().ends_with(", today"));
@@ -217,20 +225,43 @@ mod quick_answer_tests {
 
     #[test]
     fn plain_text_gets_no_answer() {
-        for text in ["hello", "", "555-1234", "2020-2021", "100%", "see you at 5", &"9".repeat(200), "5 mi\nmore"] {
+        for text in [
+            "hello",
+            "",
+            "555-1234",
+            "2020-2021",
+            "100%",
+            "see you at 5",
+            &"9".repeat(200),
+            "5 mi\nmore",
+        ] {
             assert!(answer(text).is_err(), "{text:?} got {:?}", answer(text));
         }
     }
 
     #[test]
     fn bare_amounts_and_the_local_currency() {
-        assert_eq!(currency::bare_amount("12 USD"), Some(("12".into(), "USD".into())));
-        assert_eq!(currency::bare_amount("usd 12"), Some(("12".into(), "USD".into())));
-        assert_eq!(currency::bare_amount("$1,250.50"), Some(("1250.50".into(), "USD".into())));
-        assert_eq!(currency::bare_amount("₹1,000"), Some(("1000".into(), "INR".into())));
-        assert_eq!(currency::bare_amount("9€"), Some(("9".into(), "EUR".into())));
+        assert_eq!(
+            currency::bare_amount("12 USD"),
+            Some(("12".into(), "USD".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("usd 12"),
+            Some(("12".into(), "USD".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("$1,250.50"),
+            Some(("1250.50".into(), "USD".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("₹1,000"),
+            Some(("1000".into(), "INR".into()))
+        );
+        assert_eq!(
+            currency::bare_amount("9€"),
+            Some(("9".into(), "EUR".into()))
+        );
         assert_eq!(currency::bare_amount("12 apples"), None);
         assert_eq!(currency::bare_amount("$"), None);
     }
 }
-
