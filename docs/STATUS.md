@@ -1,5 +1,11 @@
 # Arcade Box: status
 
+## 1.0.3 (released 2026-11-29)
+
+Box 1.0.3 is released, promoted from 1.0.3-rc.1 after every gate passed and checked byte for byte against it. On
+Hyprland the Island keeps its size instead of shrinking on its own, and is fitted to its card again after reopening.
+Merged for 1.0.4: quick answers for the browser extension (`box.answer`) and Download audio only (MP3).
+
 ## 1.0.2 (released 2026-11-25)
 
 Box 1.0.2 is released, promoted from 1.0.2-rc.1 after every gate passed (upgrade from 1.0.1, Linux, Windows,
