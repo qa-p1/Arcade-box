@@ -94,37 +94,6 @@ pub(super) fn is_conversion(text: &str) -> bool {
     convert(&request, &text).is_ok()
 }
 
-/// The unit people usually want a bare quantity in, metric ↔ imperial ("5 mi" → km, "72 F" → C), for a quick
-/// answer on selected text; `None` when the text isn't one amount and one unit Box can turn around.
-pub(super) fn counterpart(text: &str) -> Option<&'static str> {
-    let tokens = tokenize(text);
-    let (amount, unit) = tokens.split_first()?;
-    parse_amount(amount)?;
-    let target = match unit.join(" ").to_ascii_lowercase().as_str() {
-        "mi" | "mile" | "miles" => "km",
-        "km" | "kilometer" | "kilometers" | "kilometre" | "kilometres" => "mi",
-        "ft" | "foot" | "feet" | "'" | "yd" | "yard" | "yards" => "m",
-        "m" | "meter" | "meters" | "metre" | "metres" => "ft",
-        "in" | "inch" | "inches" | "\"" => "cm",
-        "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" | "mm" | "millimeter"
-        | "millimeters" | "millimetre" | "millimetres" => "in",
-        "lb" | "lbs" | "pound" | "pounds" | "st" | "stone" | "stones" => "kg",
-        "kg" | "kilogram" | "kilograms" => "lb",
-        "oz" | "ounce" | "ounces" => "g",
-        "g" | "gram" | "grams" => "oz",
-        "f" | "°f" | "degf" | "fahrenheit" => "C",
-        "c" | "°c" | "degc" | "celsius" => "F",
-        "gal" | "gallon" | "gallons" => "L",
-        "l" | "liter" | "litre" | "liters" | "litres" => "gal",
-        "mph" => "km/h",
-        "km/h" | "kph" | "kmh" => "mph",
-        "acre" | "acres" => "ha",
-        "ha" | "hectare" => "acre",
-        _ => return None,
-    };
-    Some(target)
-}
-
 fn is_connector(token: &str) -> bool {
     matches!(
         token.to_ascii_lowercase().as_str(),

@@ -683,7 +683,6 @@ pub fn actions(tools: &[ToolManifest], cache: Option<&ProviderCache>) -> Vec<Act
         out.push(base);
     }
     out.push(open_action());
-    out.push(answer_action());
     out
 }
 
@@ -705,35 +704,6 @@ fn add_media_surfaces(tool_id: &str, action: &mut Action) {
         }
     }
     action.surfaces = surfaces;
-}
-
-/// The quick answer on selected text (Link `live`): the browser extension shows it as the menu title.
-pub const ANSWER_ACTION: &str = "box.answer";
-
-/// `box.answer`: "5 mi" → "5 mi = 8.05 km", from Box's converters. Kept out of menus (`internal`); callers find it
-/// by `live`.
-pub fn answer_action() -> Action {
-    let mut action = Action::new(ANSWER_ACTION, "Quick answer", "answer")
-        .accepts(&["text/plain"])
-        .produces(&["text/plain"]);
-    // Currency rates come from the network (kept for six hours).
-    action.privacy = "network".into();
-    action.surfaces = vec!["internal".into()];
-    action.live = true;
-    action
-}
-
-/// Runs `box.answer` on the request's text.
-pub fn answer(request: &InvokeRequest) -> Result<InvokeResult, LinkError> {
-    let text = request
-        .inputs
-        .first()
-        .and_then(|c| c.text.as_deref())
-        .ok_or_else(|| LinkError::new(arcade_link::ErrorCode::UnsupportedInput, "Quick answers need text"))?;
-    let cancelled = std::sync::atomic::AtomicBool::new(false);
-    crate::converter_tools::quick_answer(text, &cancelled)
-        .map(InvokeResult::message)
-        .map_err(|e| LinkError::new(arcade_link::ErrorCode::UnsupportedInput, e))
 }
 
 /// "More in Arcade Box…": the Island, pre-filled with the input. Ranked just below featured presets, so a caller
@@ -1324,9 +1294,6 @@ impl Handler for OneshotHandler {
         if request.action == "box.open" {
             return Err(LinkError::unavailable("Arcade Box isn't running"));
         }
-        if request.action == ANSWER_ACTION {
-            return answer(&request).map(Reply::Done);
-        }
         if request.action == "box.pipeline.run" {
             let id = request
                 .options
@@ -1623,13 +1590,6 @@ mod tests {
         // vips isn't in the (empty) cache: shown as unavailable, with a reason.
         assert!(!webp.available && webp.reason.is_some());
         assert!(all.iter().any(|a| a.id == "box.open" && a.interactive));
-        let quick = all.iter().find(|a| a.id == ANSWER_ACTION).expect("the quick answer is on the card");
-        assert!(quick.is_live(), "{quick:?}");
-        assert!(
-            !quick.surfaces().iter().any(|s| arcade_link::manifest::surface::ALL.contains(s)),
-            "kept out of menus: {:?}",
-            quick.surfaces()
-        );
         assert!(!all.iter().any(|a| a.id.starts_with("box:arcade.screen.")));
         let json = all
             .iter()

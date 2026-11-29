@@ -450,10 +450,6 @@ impl Handler for BoxHandler {
         if request.action == "box.open" {
             return self.open(request, &ctx.peer().id);
         }
-        // Answered at once, without a job: the browser shows it as a menu title.
-        if request.action == core_link::ANSWER_ACTION {
-            return core_link::answer(&request).map(Reply::Done);
-        }
         let runtime = self.runtime();
         if request.action == "box.pipelines" {
             return core_link::pipelines_result(&runtime).map(Reply::Done);
