@@ -4,6 +4,10 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Fixed
+
+- On Hyprland the Island no longer gets shorter and shorter on its own, down to nothing. Its list was sized from the window, and on Hyprland the window is fitted to the Island, so each fit made the list and then the window smaller; the Island now sizes itself from its full space every time it opens.
+
 ## [1.0.2] - 2026-11-25
 
 ### Added

@@ -8,6 +8,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test:layout": "node tests/layout.mjs",
     "test:keys": "node tests/island-keys.mjs",
+    "test:fit": "node tests/island-fit.mjs",
     "test:a11y": "node tests/a11y.mjs",
     "screenshots": "node tests/screenshots.mjs",
     "test": "node --test tests/*.test.mjs"

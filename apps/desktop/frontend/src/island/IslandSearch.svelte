@@ -109,7 +109,7 @@
   .island-search.has-query, :global(.island-shell.expanded) .island-search { border-bottom: 1px solid var(--line); }
   .island-mark { width: 24px; height: 24px; }
   .shortcut-hint { flex: none; }
-  .search-panel, .context-panel { max-height: min(56dvh, 452px); padding: var(--sp-4) var(--sp-6) var(--sp-6); overscroll-behavior: contain; }
+  .search-panel, .context-panel { max-height: min(calc(var(--island-canvas, 100dvh) * .56), 452px); padding: var(--sp-4) var(--sp-6) var(--sp-6); overscroll-behavior: contain; }
   .group-label { padding: var(--sp-10) var(--sp-10) var(--sp-4); color: var(--muted); }
   .result-row { position: relative; min-width: 0; }
   .overlay-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }

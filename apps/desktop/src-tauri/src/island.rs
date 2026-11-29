@@ -320,7 +320,9 @@ pub(crate) fn show_island(window: &tauri::WebviewWindow) {
             let _ = island.eval(include_str!("motion-probe.js"));
         }
         // TEMPORARY_MOTION_EVAL_END
-        let _ = island.emit("arcade://island-shown", ());
+        // The full canvas goes with the event: on Hyprland the window is fitted to the card (BR-2), so the page
+        // must not take its room from the viewport.
+        let _ = island.emit("arcade://island-shown", height);
     });
 }
 
@@ -556,7 +558,11 @@ pub(crate) fn request_hide_island(
                 }
                 if let Err(error) = finish.hide() {
                     eprintln!("Could not hide Arcade Island: {error}");
-                    let _ = finish.emit("arcade://island-shown", ());
+                    let canvas = SURFACE_GEOMETRY
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .height;
+                    let _ = finish.emit("arcade://island-shown", fit_surface_size(&finish, 0.0, canvas).1);
                     state.hiding = false;
                 } else {
                     let _ = finish.emit("arcade://island-hidden", ());
