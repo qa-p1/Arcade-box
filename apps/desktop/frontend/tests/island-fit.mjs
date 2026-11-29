@@ -30,9 +30,12 @@ async function fitRepeatedly(page, label) {
       return first;
     }
   }
-  // Reopened: the full canvas comes with the event, while the window still has its fitted size.
+  // Reopened: the full canvas comes with the event, while the window still has its fitted size. The card's area is
+  // sent again even though it didn't change, so the native side fits the window that was set back to the canvas.
+  const sent = await page.evaluate(() => window.__arcadeFixture.regions);
   await page.evaluate((canvas) => window.__arcadeFixture.emit('arcade://island-shown', canvas), CANVAS);
   await page.waitForTimeout(300);
+  if (await page.evaluate(() => window.__arcadeFixture.regions) <= sent) failures.push(`${label}: reopening didn't send the card's area again, so the window stays at the full canvas`);
   const reopened = await cardBottom(page);
   if (Math.abs(reopened - first) > 1) failures.push(`${label}: reopening changed the card's bottom from ${first.toFixed(0)} to ${reopened.toFixed(0)} px`);
   return first;

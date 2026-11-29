@@ -412,7 +412,14 @@ export function createBox() {
       }).catch((error) => (catalogError = messageOf(error)));
     } else {
       void Promise.all([
-        watchIslandShown((canvas) => { islandCanvas(canvas ?? window.innerHeight); void revealIsland(); }),
+        watchIslandShown((canvas) => {
+          islandCanvas(canvas ?? window.innerHeight);
+          // The native side set the window back to the full canvas: send the card's area again, even unchanged,
+          // so it is fitted to the card once it is mapped (BR-2; its own fit at show can come before the map).
+          appliedInputRegion = '';
+          queueInputRegion();
+          void revealIsland();
+        }),
         watchIslandHiding(() => {
           islandShell?.getAnimations().forEach((animation) => animation.cancel());
           dismissing = true;
