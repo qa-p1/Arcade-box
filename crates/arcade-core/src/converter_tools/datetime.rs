@@ -229,6 +229,32 @@ pub(super) fn is_date(text: &str) -> bool {
             || parse_date(text, zone).is_some())
 }
 
+/// A quick answer for a date on its own ("2026-12-25" → "Friday, in 26 days"); `None` for anything else.
+pub(super) fn quick_date(text: &str) -> Option<String> {
+    let zone = Zone::Local;
+    let date = parse_date(text.trim(), zone)?;
+    let today = zone.now().date_naive();
+    let days = (date - today).num_days();
+    let weekday = match date.weekday() {
+        Weekday::Mon => "Monday",
+        Weekday::Tue => "Tuesday",
+        Weekday::Wed => "Wednesday",
+        Weekday::Thu => "Thursday",
+        Weekday::Fri => "Friday",
+        Weekday::Sat => "Saturday",
+        Weekday::Sun => "Sunday",
+    };
+    let plural = |n: i64| if n == 1 { "" } else { "s" };
+    let when = match days {
+        0 => "today".to_string(),
+        1 => "tomorrow".to_string(),
+        -1 => "yesterday".to_string(),
+        n if n > 0 => format!("in {n} day{}", plural(n)),
+        n => format!("{} day{} ago", -n, plural(-n)),
+    };
+    Some(format!("{weekday}, {when}"))
+}
+
 /// A calendar date: ISO, `2 Oct 2026` and the like, or `today`, `tomorrow`, `yesterday` in `zone`.
 fn parse_date(text: &str, zone: Zone) -> Option<NaiveDate> {
     let today = || zone.now().date_naive();
