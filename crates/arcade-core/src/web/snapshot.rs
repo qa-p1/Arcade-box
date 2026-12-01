@@ -21,7 +21,7 @@ use std::{
     io::{BufRead, BufReader},
     net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::{Arc, atomic::AtomicBool, mpsc},
     time::{Duration, Instant},
 };
@@ -246,7 +246,7 @@ fn firefox(
     let profile = stage.join("profile");
     std::fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
     let shot = stage.join("shot.png");
-    let mut command = Command::new(executable);
+    let mut command = arcade_link::process::command(executable);
     command
         .args(["--headless", "--no-remote", "--profile"])
         .arg(&profile)
@@ -425,7 +425,7 @@ impl Browser {
     fn launch(executable: &Path, stage: &Path) -> Result<Self, String> {
         let profile: PathBuf = stage.join("profile");
         std::fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
-        let mut command = Command::new(executable);
+        let mut command = arcade_link::process::command(executable);
         command
             .args([
                 "--headless=new",

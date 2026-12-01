@@ -2,7 +2,7 @@ use serde::Serialize;
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 use std::env;
 #[cfg(target_os = "linux")]
-use std::{env, path::PathBuf, process::Command};
+use std::{env, path::PathBuf};
 use std::{thread, time::Duration};
 use tauri::Manager;
 
@@ -154,7 +154,7 @@ fn set_previous_foreground_pin(pin: bool) -> Result<(), String> {
         return Err("The active X11 session has no EWMH window manager".into());
     }
     let state = if pin { "add,above" } else { "remove,above" };
-    let output = Command::new(wmctrl)
+    let output = arcade_link::process::command(wmctrl)
         .args(["-r", ":ACTIVE:", "-b", state])
         .output()
         .map_err(|error| format!("Could not run wmctrl: {error}"))?;
@@ -178,7 +178,7 @@ fn is_wayland_session() -> bool {
 
 #[cfg(target_os = "linux")]
 fn supports_ewmh(wmctrl: &PathBuf) -> bool {
-    Command::new(wmctrl)
+    arcade_link::process::command(wmctrl)
         .args(["-m"])
         .output()
         .is_ok_and(|output| {

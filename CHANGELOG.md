@@ -4,6 +4,27 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- **Flows** (the Pipelines page, renamed). Build a flow on a canvas: drag blocks, draw wires from a dot on the right
+  of one block to the dot on the left of the next. Logic blocks: **If** (name, extension, type, size or text; Yes and
+  No outputs), **Wait**, **Merge** and **Save to folder**. A flow can start by itself: when a file lands in a folder
+  (once it stops growing; unfinished downloads and Box's own results are skipped), on a schedule (every N minutes or
+  hours, daily or weekly at a time), when you copy text, or when Box starts. Each flow has an on/off switch and a log
+  of its last runs; a flow that starts more than 20 times in a minute switches itself off. Test runs show which
+  blocks ran, and five templates get you started. Saved flows still run from search, Wheel, Find and Link.
+
+### Fixed
+
+- **Windows: no more console windows.** Every program Box starts (FFmpeg, qpdf, libvips, Tesseract, ImageMagick,
+  PowerShell, taskkill…) now starts without a console window. Before, each tool run flashed one, and a screen
+  recording kept FFmpeg's open the whole time. A lint now rejects starting a program any other way.
+- The Island no longer jumps or flickers while it resizes: size changes go through one queue, grow at once and shrink
+  only after the content settles.
+- The dashboard stays responsive: slow requests (tools, history, clipboard, plugins) no longer run on the window's
+  thread.
+- The main window fits every size: the sidebar becomes an icon rail below 760 px instead of a bar across the top.
+
 ## [1.0.4] - 2026-11-29
 
 ### Added

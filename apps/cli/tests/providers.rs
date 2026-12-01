@@ -1,5 +1,6 @@
 //! BR-8 (docs/v1/audit/box-real.md): `providers` lists every engine a tool uses, found or missing, so a tool that
 //! needs one can say so up front. Fixed; this was the BR-8 lock (docs/v1/DECISIONS.md D3).
+#![allow(clippy::disallowed_methods)] // Tests start the built binaries; the no-console rule is for the app.
 use std::process::Command;
 
 #[test]

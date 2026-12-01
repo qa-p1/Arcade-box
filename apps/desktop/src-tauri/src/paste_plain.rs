@@ -188,7 +188,7 @@ fn send_plain_paste_shortcut() -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let status = std::process::Command::new("osascript")
+        let status = arcade_link::process::command("osascript")
             .args(["-e", "tell application \"System Events\" to keystroke \"v\" using {command down, option down, shift down}"])
             .status()
             .map_err(|error| format!("Could not request macOS Paste and Match Style: {error}"))?;
@@ -205,7 +205,7 @@ fn send_plain_paste_shortcut() -> Result<(), String> {
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {
             return Err(capability_status().message);
         }
-        let status = std::process::Command::new("xdotool")
+        let status = arcade_link::process::command("xdotool")
             .args(["key", "--clearmodifiers", "ctrl+shift+v"])
             .status()
             .map_err(|error| format!("Could not request the X11 paste shortcut: {error}"))?;

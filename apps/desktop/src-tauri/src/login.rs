@@ -136,8 +136,6 @@ fn write(enabled: bool) -> Result<(), String> {
 
 #[cfg(windows)]
 fn write(enabled: bool) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let path = entry().ok_or("Couldn't find the Startup folder.")?;
     if !enabled {
         return remove(&path);
@@ -153,9 +151,8 @@ fn write(enabled: bool) -> Result<(), String> {
         quote(&executable),
         quote(executable.parent().unwrap_or(&executable)),
     );
-    let output = std::process::Command::new("powershell.exe")
+    let output = arcade_link::process::command("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| e.to_string())?;
     if output.status.success() {

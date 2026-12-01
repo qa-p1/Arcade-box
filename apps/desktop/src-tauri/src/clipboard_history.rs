@@ -804,7 +804,7 @@ fn windows_foreground_application_name() -> Option<String> {
 
 #[cfg(target_os = "macos")]
 fn macos_frontmost_application_name() -> Option<String> {
-    let output = std::process::Command::new("osascript")
+    let output = arcade_link::process::command("osascript")
         .args(["-e", "tell application \"System Events\" to get name of first application process whose frontmost is true"])
         .output()
         .ok()?;
@@ -819,7 +819,7 @@ fn linux_active_application_name() -> Option<String> {
     if is_wayland_session() {
         return None;
     }
-    let output = std::process::Command::new("xdotool")
+    let output = arcade_link::process::command("xdotool")
         .args(["getwindowfocus", "getwindowpid"])
         .output()
         .ok()?;
