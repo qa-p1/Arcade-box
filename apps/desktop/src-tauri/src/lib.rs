@@ -34,6 +34,7 @@ mod artifact_image;
 mod clipboard_history;
 mod commands;
 mod dashboard;
+mod flows;
 #[cfg(target_os = "linux")]
 mod hyprland;
 pub mod installer;
@@ -290,6 +291,7 @@ pub fn run(args: Vec<String>) {
             )?;
             app.manage(runtime);
             app.manage(jobs);
+            flows::start(app.handle().clone());
             app.manage(screen_capture::ScreenRecorder::default());
             // The Linux tray host shows the GLib application name as the
             // item's title; it defaults to the binary name.
@@ -384,6 +386,9 @@ pub fn run(args: Vec<String>) {
             commands::pipelines::list_pipelines,
             commands::pipelines::save_pipeline,
             commands::pipelines::delete_pipeline,
+            flows::list_flows,
+            flows::set_flow_settings,
+            flows::choose_flow_folder,
             commands::pipelines::run_pipeline,
             commands::engines::list_providers,
             commands::tools::get_history,

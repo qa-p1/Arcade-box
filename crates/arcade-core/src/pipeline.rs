@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
 use thiserror::Error;
@@ -198,6 +199,9 @@ impl Pipeline {
             if node.tool_id == LOGIC_IF && node.link.is_none() {
                 Test::of(node)?;
             }
+            if node.tool_id == LOGIC_SAVE && node.link.is_none() {
+                save_folder(node)?;
+            }
             let required_inputs = description.required_inputs;
             if node.inputs.len() < required_inputs {
                 return Err(if required_inputs == 1 {
@@ -292,7 +296,7 @@ impl Pipeline {
         Ok(effects.into_iter().collect())
     }
 
-    fn confirm_effects(&self, runtime: &Arcade) -> Result<(), PipelineError> {
+    pub(crate) fn confirm_effects(&self, runtime: &Arcade) -> Result<(), PipelineError> {
         use sha2::{Digest, Sha256};
         let effects = self.effects(runtime)?;
         if !effects.iter().any(|e| {
@@ -343,7 +347,8 @@ impl Pipeline {
                     let input = external
                         .get(*index)
                         .ok_or(PipelineError::MissingExternal(*index))?;
-                    if !(is_logic(&node.tool_id) && node.link.is_none())
+                    let passes_through = is_logic(&node.tool_id) && node.link.is_none();
+                    if !passes_through
                         && !info.inputs.iter().any(|accepted| {
                             connection_compatible(&input.mime, accepted, node.link.is_some())
                         })
@@ -482,6 +487,7 @@ impl Pipeline {
                         }
                         vec![Some(value)]
                     }
+                    LOGIC_SAVE => vec![Some(save(runtime, node, &value)?)],
                     _ => vec![Some(value)],
                 };
                 results.insert(node.id.clone(), outputs);
@@ -1026,15 +1032,17 @@ pub(crate) fn pipeline_manifest(
 
 /// The logic blocks of a flow. They are reserved tool ids (no tool has them) with their settings in the node's
 /// options, so a pipeline with them keeps the same format. Each passes its input on: `flow.if` to output 0 when its
-/// test holds and to output 1 otherwise, `flow.wait` after `seconds`, `flow.merge` the first input that arrived.
+/// test holds and to output 1 otherwise, `flow.wait` after `seconds`, `flow.merge` the first input that arrived,
+/// `flow.save` after copying it into `folder` (text as a `.txt` file); it then passes on the saved copy.
 pub const LOGIC_IF: &str = "flow.if";
+pub const LOGIC_SAVE: &str = "flow.save";
 pub const LOGIC_WAIT: &str = "flow.wait";
 pub const LOGIC_MERGE: &str = "flow.merge";
 /// A Wait block waits at most a day.
 pub const MAX_WAIT_SECONDS: u64 = 24 * 60 * 60;
 
 pub fn is_logic(tool_id: &str) -> bool {
-    matches!(tool_id, LOGIC_IF | LOGIC_WAIT | LOGIC_MERGE)
+    matches!(tool_id, LOGIC_IF | LOGIC_WAIT | LOGIC_MERGE | LOGIC_SAVE)
 }
 
 fn logic_info(tool_id: &str) -> StageInfo {
@@ -1045,6 +1053,80 @@ fn logic_info(tool_id: &str) -> StageInfo {
         interactive: false,
         required_inputs: 1,
     }
+}
+
+fn save_folder(node: &PipelineNode) -> Result<PathBuf, PipelineError> {
+    node.options
+        .get("folder")
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .ok_or_else(|| {
+            PipelineError::StageFailed(node.id.clone(), "the Save block needs a folder".into())
+        })
+}
+
+/// `name.ext`, or `name (2).ext` and so on when that is taken.
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let path = folder.join(name);
+    if !path.exists() {
+        return path;
+    }
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    (2..)
+        .map(|n| folder.join(format!("{stem} ({n}){extension}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(path)
+}
+
+/// The Save block: copies a file (or writes text) into its folder and passes on the copy.
+fn save(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+) -> Result<ToolValue, PipelineError> {
+    use arcade_contract::ValueKind;
+    let failed = |message: String| PipelineError::StageFailed(node.id.clone(), message);
+    let folder = save_folder(node)?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| failed(format!("cannot open {}: {e}", folder.display())))?;
+    let replace = node.options.get("ifExists").and_then(Value::as_str) == Some("replace");
+    let target = |name: &str| {
+        if replace {
+            folder.join(name)
+        } else {
+            free_name(&folder, name)
+        }
+    };
+    let destination = if matches!(value.kind, ValueKind::File | ValueKind::Artifact) {
+        let source = runtime
+            .grants()
+            .resolve(&value.value)
+            .map_err(|e| failed(e.to_string()))?;
+        let name = source
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "result".into());
+        let destination = target(&name);
+        if destination != source {
+            std::fs::copy(&source, &destination)
+                .map_err(|e| failed(format!("cannot save {}: {e}", destination.display())))?;
+        }
+        destination
+    } else {
+        let destination = target("text.txt");
+        std::fs::write(&destination, &value.value)
+            .map_err(|e| failed(format!("cannot save {}: {e}", destination.display())))?;
+        destination
+    };
+    runtime
+        .grants()
+        .grant(&destination)
+        .map(|file| file.as_tool_value())
+        .map_err(|e| failed(e.to_string()))
 }
 
 /// The type a block's output carries: a tool's declared output, or for a logic block the type of what feeds it
@@ -1225,7 +1307,7 @@ pub fn parse_size(text: &str) -> Option<u64> {
         "g" | "gb" | "gib" => 1024.0 * 1024.0 * 1024.0,
         _ => return None,
     };
-    (number >= 0.0).then(|| (number * factor) as u64)
+    (number >= 0.0).then_some((number * factor) as u64)
 }
 
 #[cfg(test)]
@@ -1765,5 +1847,42 @@ mod tests {
             broken.validate(&runtime),
             Err(PipelineError::StageFailed(id, _)) if id == "check"
         ));
+    }
+
+    #[test]
+    fn a_save_block_writes_into_its_folder_without_overwriting() {
+        let runtime = Arcade::in_memory().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let pipeline = Pipeline {
+            id: "keep".into(),
+            name: "Keep".into(),
+            version: 1,
+            nodes: vec![PipelineNode {
+                id: "save".into(),
+                link: None,
+                tool_id: LOGIC_SAVE.into(),
+                inputs: vec![InputSource::External { index: 0 }],
+                options: serde_json::json!({ "folder": folder.path() }),
+            }],
+            output_nodes: vec!["save".into()],
+        };
+        for _ in 0..2 {
+            let out = pipeline
+                .run(
+                    &runtime,
+                    vec![ToolValue::text("hello", "text/plain")],
+                    &AtomicBool::new(false),
+                )
+                .unwrap();
+            assert!(runtime.grants().resolve(&out["save"][0].value).is_ok());
+        }
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("text.txt")).unwrap(),
+            "hello"
+        );
+        assert!(folder.path().join("text (2).txt").exists());
+        let mut nowhere = pipeline.clone();
+        nowhere.nodes[0].options = serde_json::json!({ "folder": "relative" });
+        assert!(nowhere.validate(&runtime).is_err());
     }
 }

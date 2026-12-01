@@ -520,6 +520,14 @@ impl Arcade {
             .map_err(|error| CoreError::Execution(error.to_string()))
     }
 
+    /// Asks once, as a run would, to allow what a saved pipeline can do (send to devices, use the network, run
+    /// commands). Flows call it when they are switched on, so a run with nobody watching never needs to ask.
+    pub fn approve_pipeline_effects(&self, id: &str) -> Result<(), CoreError> {
+        self.load_pipeline(id)?
+            .confirm_effects(self)
+            .map_err(|error| CoreError::Execution(error.to_string()))
+    }
+
     fn load_pipeline(&self, id: &str) -> Result<pipeline::Pipeline, CoreError> {
         let (_, definition) = self
             .storage
