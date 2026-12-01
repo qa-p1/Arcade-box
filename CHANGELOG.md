@@ -4,6 +4,8 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
 ### Added
 
 - **Flows** (the Pipelines page, renamed). Build a flow on a canvas: drag blocks, draw wires from a dot on the right
@@ -20,6 +22,10 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   your own pattern), **Fill a Template** (`{text}`, `{first}`, `{date}`…), **JSON Query** (`items[*].name`) and
   **Web Request** (the text or JSON a web address returns, to query or check in a flow).
 - Open Flows from the tray menu (**Open flows**) or with `arcade-desktop --flows`; `--pipelines` still works.
+
+### Changed
+
+- Built on Arcade Link 1.1.4.
 
 ### Fixed
 
