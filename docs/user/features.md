@@ -68,9 +68,16 @@ Test regular expressions; convert between number bases and binary encodings; enc
 - Open clipboard history, paste plain text, pin a window, find or terminate a process, and inspect system information.
 - On Linux, Box’s window-pin and paste-plain actions have been exercised on Hyprland. Full Wayland screen selection and recording still need a desktop run.
 
-## Save work as a pipeline
+## Automate work with Flows
 
-Save compatible actions as a pipeline and run it again from search. Pipelines can pass files and values between steps, show progress, and keep long-running jobs going while the Island is closed. A pipeline that invokes a peer app may open that app’s picker. Review and approve network, command, or other outbound effects when asked.
+Open **Flows** from the dashboard, the tray menu or `arcade-desktop --flows`. A flow is a set of blocks on a canvas joined by wires: drag a block by its title, drag from a dot on its right to a dot on another block to join them, and click a block to change its settings.
+
+- **Start:** choose what starts the flow: by hand, a file added to a folder, a schedule (every few minutes or hours, each day, or each week), new text on the clipboard, or when Box starts. A flow can also start with a file or text you pick.
+- **Tools:** any compatible Box tool can be a block, including **Extract from Text** (emails, links, phone numbers, numbers, hashtags or your own pattern), **Fill a Template** and **JSON Query**.
+- **Logic:** **If** sends the result down its Yes or No wire.
+- **Results:** **Save to a folder**, **Move**, **Rename**, **Add to a file**, **Notify** and **Open** decide what happens to the result. Names and messages can use `{name}`, `{ext}`, `{text}`, `{date}` and `{time}`.
+
+Choose **Test run** to try a flow before you switch it on; each block shows whether it worked, failed or was skipped. Templates give you a ready-made flow to change. Flows that use the network, run commands or send data to other apps ask for approval the first time. Flows saved as pipelines by Box 1.0 open in the canvas unchanged.
 
 ## Use plugins
 

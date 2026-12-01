@@ -96,7 +96,7 @@ pub(crate) fn handle_second_instance(app: &tauri::AppHandle, argv: &[String]) {
         Some("--quit") => app.exit(0),
         Some("--settings") => open_settings(app),
         Some("--restart") => restart(app),
-        Some("--pipelines") => open_pipelines(app),
+        Some("--flows" | "--pipelines") => open_pipelines(app),
         Some("--dashboard") => open_dashboard(app),
         Some("--toggle") => toggle_island_app(app),
         Some("--hide") => hide_island_app(app),

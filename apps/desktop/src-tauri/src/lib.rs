@@ -346,7 +346,7 @@ pub fn run(args: Vec<String>) {
             link::start(app.handle());
             if first_flag.as_deref() == Some("--settings") {
                 open_settings(app.handle());
-            } else if first_flag.as_deref() == Some("--pipelines") {
+            } else if matches!(first_flag.as_deref(), Some("--flows" | "--pipelines")) {
                 open_pipelines(app.handle());
             } else if first_flag.as_deref() == Some("--dashboard") {
                 open_dashboard(app.handle());

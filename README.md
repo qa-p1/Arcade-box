@@ -52,7 +52,7 @@ Box has 109 catalog tools. Availability depends on your input, platform, permiss
 - **Text and data:** diff, case, clean, JSON/YAML/TOML/XML conversion, CSV/TSV, Markdown/HTML, calculators and unit, currency, time-zone and color conversion.
 - **Developer utilities:** regex, number bases, encodings, hashes, UUIDs/ULIDs, JWTs, cron expressions, QR codes and barcodes.
 - **Files and desktop:** batch rename, duplicates, folder sizes, encryption, screenshots, screen recording, color picker, ruler, opt-in clipboard history, plain-text paste, window pinning and processes.
-- **Pipelines:** save compatible actions as a pipeline and run it again from search, with progress and jobs that keep going while the Island is closed.
+- **Flows:** join tools, If blocks and results (save, move, rename, add to a file, notify, open) on a canvas; start a flow by hand, on a schedule, or when a file, clipboard text or Box starts; test it first, or start from a template.
 - **Plugins:** community plugins run in a restricted WebAssembly worker. Built-in tools stay available without them.
 
 Many tools use optional engines: FFmpeg/ffprobe for media, libvips/ImageMagick for images, qpdf/Poppler/Ghostscript for PDFs, and yt-dlp for media acquisition. Webpage capture reuses an installed Chromium-family or Firefox-family browser. Images-to-PDF and document conversion are built in. Searchable PDF OCR uses Poppler, Tesseract, and qpdf. No Chromium, LibreOffice, img2pdf, OCRmyPDF, or Piper is bundled or silently installed by Box.
@@ -69,13 +69,13 @@ Box works on its own and keeps its local tools and fallbacks when used alone. It
 | Arcade Look | Preview supported files and results in Look. |
 | Arcade Clipboard | Send supported text and files to your paired devices. |
 | Arcade Shelf | Add result files, folders or text to Shelf as references. |
-| Arcade Wheel | Add Box tools, presets or saved pipelines to Wheel. |
-| Arcade Find | Find can call Box tools and saved pipelines from its action list. |
+| Arcade Wheel | Add Box tools, presets or flows to Wheel. |
+| Arcade Find | Find can call Box tools and flows from its action list. |
 | Arcade Tools | Install, update or remove Box from its **Apps** tab. |
 
 Box also provides tool and pipeline actions to other apps. Saved pipelines can combine peer actions with Box tools, and their first stage may open a peer picker. Outbound, network or command effects require first-run approval.
 
-When Arcade Tools is running, its tray icon hosts Box's menu, including **Open pipelines**. When Tools quits, crashes or turns hosting off, Box's own icon returns at once. With **Connect with other Arcade apps** off, Box always shows its own icon.
+When Arcade Tools is running, its tray icon hosts Box's menu, including **Open flows**. When Tools quits, crashes or turns hosting off, Box's own icon returns at once. With **Connect with other Arcade apps** off, Box always shows its own icon.
 
 See [how Box works with other Arcade apps](docs/user/with-other-apps.md) and [Arcade Link actions and pipelines](docs/dev/link.md).
 
@@ -95,7 +95,7 @@ Press **Ctrl+Alt+Space** (**⌃⌥Space** on macOS) to show or hide the Island. 
 
 On macOS, Cmd replaces Ctrl. See the [shortcut reference](docs/user/shortcuts.md).
 
-Clicking the tray icon opens the dashboard (on macOS a click shows the menu). The menu has **Show or hide Arcade Box**, **Open dashboard**, **Open pipelines**, **Settings**, **Restart Arcade Box** and **Quit Arcade Box**. Closing the dashboard leaves Box running in the tray.
+Clicking the tray icon opens the dashboard (on macOS a click shows the menu). The menu has **Show or hide Arcade Box**, **Open dashboard**, **Open flows**, **Settings**, **Restart Arcade Box** and **Quit Arcade Box**. Closing the dashboard leaves Box running in the tray.
 
 ### Desktop app: `arcade-desktop`
 
@@ -107,7 +107,7 @@ arcade-desktop --hide            Hide the Island
 arcade-desktop --toggle          Show or hide the Island
 arcade-desktop --dashboard       Open the dashboard
 arcade-desktop --settings        Open Settings
-arcade-desktop --pipelines       Open Pipelines
+arcade-desktop --flows           Open Flows (--pipelines also works)
 arcade-desktop --restart         Restart the running instance
 arcade-desktop --quit            Quit the running instance
 arcade-desktop --install [--silent] [--no-launch] [--keep-download] [--channel C]

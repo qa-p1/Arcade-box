@@ -9,7 +9,7 @@ const HELP: &str = "Arcade Box
   arcade-desktop --toggle          Show or hide the Island
   arcade-desktop --dashboard       Open the dashboard
   arcade-desktop --settings        Open Settings
-  arcade-desktop --pipelines       Open Pipelines
+  arcade-desktop --flows           Open Flows (--pipelines also works)
   arcade-desktop --restart         Restart the running instance
   arcade-desktop --quit            Quit the running instance
   arcade-desktop --install [--silent] [--no-launch] [--keep-download] [--channel C]
@@ -173,6 +173,7 @@ const FLAGS: &[&str] = &[
     "--toggle",
     "--dashboard",
     "--settings",
+    "--flows",
     "--pipelines",
     "--restart",
     "--quit",
