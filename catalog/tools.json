@@ -8472,6 +8472,60 @@
       ]
     },
     {
+      "id": "arcade.web.request",
+      "version": "0.1.0",
+      "apiVersion": "1",
+      "name": "Web Request",
+      "description": "Get the text a web address returns, such as JSON from an API, a CSV file or a page's source, to read or use in a flow.",
+      "category": "Web & Network",
+      "aliases": [
+        "http get",
+        "fetch url",
+        "api request",
+        "get json from url"
+      ],
+      "privacyClass": "NETWORK",
+      "inputs": [
+        "network/url"
+      ],
+      "outputs": [
+        "text/plain"
+      ],
+      "providers": [
+        "network.http"
+      ],
+      "permissions": {
+        "filesystem": {
+          "read": "none",
+          "write": "none"
+        },
+        "network": "required"
+      },
+      "execution": {
+        "runtime": "builtin"
+      },
+      "status": "implemented",
+      "platforms": {
+        "windows": "implemented",
+        "macos": "implemented",
+        "wayland": "implemented",
+        "x11": "implemented"
+      },
+      "ui": {
+        "version": 1,
+        "input": {
+          "kind": "url",
+          "label": "Web address"
+        },
+        "controls": []
+      },
+      "phrases": [
+        "get JSON from an API",
+        "fetch the text of a URL",
+        "check a web address in a flow"
+      ]
+    },
+    {
       "id": "arcade.network.rdap",
       "version": "0.1.0",
       "apiVersion": "1",

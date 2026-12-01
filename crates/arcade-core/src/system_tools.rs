@@ -3,13 +3,13 @@
 
 use arcade_contract::{ResultStatus, ToolManifest, ToolRequest, ToolResult, ToolValue};
 use serde_json::{Value, json};
+#[cfg(target_os = "windows")]
+use std::path::PathBuf;
 use std::{
     collections::BTreeMap,
     env,
     sync::atomic::{AtomicBool, Ordering},
 };
-#[cfg(target_os = "windows")]
-use std::{path::PathBuf, process::Command};
 #[cfg(not(target_os = "windows"))]
 use sysinfo::Signal;
 use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};

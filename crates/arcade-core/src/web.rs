@@ -51,6 +51,7 @@ pub fn execute_with_progress(
             download_file(manifest, request, runtime, cancelled, progress)
         }
         "arcade.web.markdown" => webpage_markdown(manifest, request, cancelled),
+        "arcade.web.request" => web_request(manifest, request, cancelled),
         "arcade.web.transcript" => {
             ytdlp::transcript(manifest, request, runtime, cancelled, progress)
         }
@@ -948,6 +949,7 @@ fn list_stage_outputs(directory: &Path) -> Result<Vec<(PathBuf, String)>, String
 struct FetchedPage {
     body: Vec<u8>,
     url: String,
+    content_type: String,
 }
 
 fn fetch_page(
@@ -955,6 +957,17 @@ fn fetch_page(
     max_bytes: usize,
     staging: &Path,
     cancelled: &AtomicBool,
+) -> Result<FetchedPage, String> {
+    fetch_url(url, max_bytes, staging, cancelled, true)
+}
+
+/// GETs `url` with curl. With `html_only`, anything but an HTML page is refused.
+fn fetch_url(
+    url: &str,
+    max_bytes: usize,
+    staging: &Path,
+    cancelled: &AtomicBool,
+    html_only: bool,
 ) -> Result<FetchedPage, String> {
     let curl = network::curl_provider()?;
     let mut args = network::curl_common_args();
@@ -1011,7 +1024,7 @@ fn fetch_page(
     if fields[2].parse::<u16>().unwrap_or(0) >= 400 {
         return Err(format!("Web server returned HTTP {}", fields[2]));
     }
-    if !fields[1].is_empty() && !fields[1].to_ascii_lowercase().contains("text/html") {
+    if html_only && !fields[1].is_empty() && !fields[1].to_ascii_lowercase().contains("text/html") {
         return Err(format!(
             "This URL returned {} rather than an HTML page",
             fields[1]
@@ -1020,7 +1033,38 @@ fn fetch_page(
     Ok(FetchedPage {
         body,
         url: fields[0].to_owned(),
+        content_type: fields[1].to_owned(),
     })
+}
+
+/// Web Request: the text a URL returns (JSON, plain text, CSV, XML, HTML source), for a flow to read or query.
+fn web_request(
+    manifest: &ToolManifest,
+    request: &ToolRequest,
+    cancelled: &AtomicBool,
+) -> Result<ToolResult, String> {
+    let url = url_input(request)?;
+    let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let page = fetch_url(&url, TEXT_LIMIT as usize, temp.path(), cancelled, false)?;
+    let text = String::from_utf8(page.body).map_err(|_| {
+        "This URL returned a file, not text. Use Download File for files.".to_string()
+    })?;
+    let size = text.len();
+    let mut result = success(
+        manifest,
+        vec![ToolValue::text(text, "text/plain")],
+        Some(format!("Received {size} bytes")),
+        vec![],
+    );
+    result
+        .metadata
+        .insert("sourceUrl".into(), json!(network::redact_url(&page.url)));
+    if !page.content_type.is_empty() {
+        result
+            .metadata
+            .insert("contentType".into(), json!(page.content_type));
+    }
+    Ok(result)
 }
 
 fn webpage_markdown(

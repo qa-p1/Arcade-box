@@ -17,7 +17,9 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   the watched folder; `{date} {name}` style names), **Add to a file** (one line per run in a text or CSV file),
   **Notify** (a desktop notification) and **Open** (in its usual app).
 - New tools, for flows and on their own: **Extract from Text** (emails, links, phone numbers, numbers, hashtags or
-  your own pattern), **Fill a Template** (`{text}`, `{first}`, `{date}`…) and **JSON Query** (`items[*].name`).
+  your own pattern), **Fill a Template** (`{text}`, `{first}`, `{date}`…), **JSON Query** (`items[*].name`) and
+  **Web Request** (the text or JSON a web address returns, to query or check in a flow).
+- Open Flows from the tray menu (**Open flows**) or with `arcade-desktop --flows`; `--pipelines` still works.
 
 ### Fixed
 
@@ -28,6 +30,8 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   only after the content settles.
 - The dashboard stays responsive: slow requests (tools, history, clipboard, plugins) no longer run on the window's
   thread.
+- Clipboard history with hundreds of items no longer freezes the window: rows appear as you scroll, and image
+  previews and long text are drawn only when you see them.
 - The main window fits every size: the sidebar becomes an icon rail below 760 px instead of a bar across the top.
 
 ## [1.0.4] - 2026-11-29
