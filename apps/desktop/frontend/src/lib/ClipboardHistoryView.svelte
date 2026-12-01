@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import ClipboardImagePreview from './ClipboardImagePreview.svelte';
+  import { onVisible } from './visible';
   import { clearClipboardHistory, clipboardHistoryStatus, copyClipboardHistoryItem, deleteClipboardHistoryItem, listClipboardHistory, pinClipboardHistoryItem, setClipboardHistoryEnabled, setClipboardHistoryExclusions, setClipboardHistoryRetention } from './arcade';
   import type { ClipboardHistoryItem, ClipboardHistoryStatus } from './contracts';
 
@@ -13,6 +14,11 @@
   let message = $state('');
   let error = $state('');
   let searchTimer: number | undefined;
+  // History keeps up to 500 items; drawing them all at once froze the window, so rows appear a page at a time.
+  const PAGE = 40;
+  let shown = $state(PAGE);
+  let openText = $state<Record<string, boolean>>({});
+  const visibleItems = $derived(items.slice(0, shown));
 
   onMount(() => {
     void refresh();
@@ -23,6 +29,7 @@
 
   $effect(() => {
     query;
+    shown = PAGE;
     if (searchTimer !== undefined) window.clearTimeout(searchTimer);
     searchTimer = window.setTimeout(() => void refreshItems(), 180);
   });
@@ -178,13 +185,13 @@
     <div class="clipboard-history-empty"><Icon name="clipboard" size={20} /><strong>No matching clipboard items</strong><span>Copy text or an image in another app. New items appear here while Arcade Box is running.</span></div>
   {:else}
     <div class="clipboard-history-items" aria-label="Saved clipboard items">
-      {#each items as item (item.id)}
+      {#each visibleItems as item (item.id)}
         <article class="clipboard-history-item">
           <header><span class="clipboard-kind"><Icon name={item.kind === 'image' ? 'image' : item.kind === 'file' ? 'file' : 'clipboard'} size={13} />{item.kind === 'image' ? 'Image' : item.kind === 'file' ? 'File reference' : 'Text'}</span><time>{capturedAt(item.capturedAt)}</time></header>
           {#if item.kind === 'image' && item.imageRgbaBase64 && item.imageWidth && item.imageHeight}
             <ClipboardImagePreview rgbaBase64={item.imageRgbaBase64} width={item.imageWidth} height={item.imageHeight} />
           {:else if item.text}
-            <details class="clipboard-text-content"><summary>{item.preview || '(empty)'}</summary><pre>{item.text}</pre></details>
+            <details class="clipboard-text-content" ontoggle={(event) => (openText[item.id] = (event.currentTarget as HTMLDetailsElement).open)}><summary>{item.preview || '(empty)'}</summary>{#if openText[item.id]}<pre>{item.text}</pre>{/if}</details>
           {:else}
             <span class="clipboard-text-preview">{item.preview}</span>
           {/if}
@@ -196,11 +203,13 @@
           </div>
         </article>
       {/each}
+      {#if shown < items.length}{#key shown}<div class="clipboard-more" {@attach (node) => onVisible(node, () => (shown += PAGE))}>Loading more…</div>{/key}{/if}
     </div>
   {/if}
 </section>
 
 <style>
+  .clipboard-more { padding:8px; color:var(--muted); font-size: var(--fs-caption); text-align:center; }
   .clipboard-history-view { display:grid; gap:12px; }
   .clipboard-history-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 11px; border:1px solid var(--line); border-radius:10px; background:var(--sunken); }
   .clipboard-history-head > div { display:grid; gap:3px; }

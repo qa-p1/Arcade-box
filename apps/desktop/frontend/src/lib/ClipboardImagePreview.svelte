@@ -1,15 +1,29 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { onVisible } from './visible';
 
   let { rgbaBase64, width, height }: { rgbaBase64: string; width: number; height: number } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
   let error = $state(false);
 
+  // Decoding a large image blocks the window, so each preview decodes once, only when it scrolls into view.
   onMount(() => {
     if (!canvas || width < 1 || height < 1 || width > 4096 || height > 4096) {
       error = true;
       return;
     }
+    let drawn = false;
+    const stop = onVisible(canvas, () => {
+      if (drawn) return;
+      drawn = true;
+      draw();
+      stop();
+    });
+    return stop;
+  });
+
+  function draw(): void {
+    if (!canvas) return;
     try {
       const binary = atob(rgbaBase64);
       const expectedBytes = width * height * 4;
@@ -22,7 +36,7 @@
     } catch {
       error = true;
     }
-  });
+  }
 </script>
 
 {#if error}
