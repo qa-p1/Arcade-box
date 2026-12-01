@@ -111,7 +111,7 @@ try {
           return main.left >= side.right - 1 && side.height >= innerHeight - 1 && main.width >= innerWidth * 0.6;
         });
         if (!sideBySide) failures.push(`Dashboard ${size} ${theme}: the page is not beside a full-height sidebar (stacked or squeezed)`);
-        for (const name of ['Tools', 'Favorites', 'Recent', 'Jobs', 'Pipelines', 'Plugins', 'Engines', 'Settings']) {
+        for (const name of ['Tools', 'Favorites', 'Recent', 'Jobs', 'Flows', 'Plugins', 'Engines', 'Settings']) {
           await page.locator('.dashboard-sidebar .tab-list').first().getByRole('button', { name: new RegExp(`^${name}`) }).click();
           await page.waitForTimeout(150);
           await check(page, `Dashboard ${name} ${size}`, theme);

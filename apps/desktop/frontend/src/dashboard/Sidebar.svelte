@@ -11,7 +11,7 @@
     { id: 'favorites', label: 'Favorites', icon: 'star' },
     { id: 'recent', label: 'Recent', icon: 'clock' },
     { id: 'jobs', label: 'Jobs', icon: 'play' },
-    { id: 'pipelines', label: 'Pipelines', icon: 'sparkle' },
+    { id: 'pipelines', label: 'Flows', icon: 'sparkle' },
     { id: 'plugins', label: 'Plugins', icon: 'shield' },
     { id: 'engines', label: 'Engines', icon: 'engine' },
     { id: 'settings', label: 'Settings', icon: 'settings' },

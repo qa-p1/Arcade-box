@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const port = process.env.A11Y_PORT ?? '5233';
 const base = `http://127.0.0.1:${port}/tests/visual.html`;
-const PAGES = ['Tools', 'Favorites', 'Recent', 'Jobs', 'Pipelines', 'Plugins', 'Engines', 'Settings'];
+const PAGES = ['Tools', 'Favorites', 'Recent', 'Jobs', 'Flows', 'Plugins', 'Engines', 'Settings'];
 const failures = [];
 
 async function audit(page, label) {
