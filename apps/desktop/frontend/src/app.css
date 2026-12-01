@@ -269,9 +269,17 @@ button { color: inherit; }
  .catalog-loading > span:last-child { max-width: 360px; color: var(--ink-3); font-size: var(--fs-control); line-height: 1.55; }
 .catalog-loading { min-height: 180px; flex-direction: row; gap: 9px; font-size: var(--fs-control); }
 
+/* The dashboard at every window size: a full sidebar from 761 px, an icon rail below (also in a narrow tiled
+   window, down to 360 px); the page never stacks under the sidebar. Wide windows give the tools more columns. */
+.dashboard-shell .page-main { width: min(100%, 1320px); }
 @media (max-width: 760px) {
   .app-frame { padding-inline: 10px; }
-  .sidebar { width: 190px; }
+  .sidebar { width: var(--sidebar-collapsed); padding: 12px 6px; scrollbar-gutter: auto; }
+  .dashboard-shell .page-main { padding: 20px 16px 56px; }
+}
+@media (max-width: 480px) {
+  .sidebar { width: 52px; padding: 10px 4px; }
+  .dashboard-shell .page-main { padding: 16px 12px 48px; }
 }
 
 /* Typed file workflows, provider visibility, and persisted personal shortcuts. */
@@ -358,10 +366,7 @@ button { color: inherit; }
   .active-job-card .quiet-button { margin-left: 41px; }
 }
 
-@media (max-width: 560px) {
-  .dashboard-shell { flex-direction: column; }
-  .sidebar { width: 100%; height: auto; flex: 0 0 auto; flex-direction: row; align-items: center; gap: 7px; padding: 9px 11px; border-right: 0; border-bottom: 1px solid var(--line); }
-}
+
 
 /* Saved workflow editor and local plugin management surfaces. */
 .pipeline-view, .plugin-manager { display: grid; gap: 13px; animation: fade-in 140ms ease-out both; }
