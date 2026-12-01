@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::Arcade;
-use crate::pipeline::{InputSource, Pipeline};
+use crate::pipeline::{InputSource, Pipeline, is_logic};
 use crate::provider;
 
 pub mod consumer;
@@ -770,6 +770,13 @@ pub struct PipelineOffer {
     pub interactive: bool,
 }
 
+fn catalog_tool<'a>(tools: &'a [ToolManifest], id: &str) -> Result<&'a ToolManifest, LinkError> {
+    tools
+        .iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| LinkError::unavailable(format!("Arcade Box has no tool {id}")))
+}
+
 fn pipeline_offer(
     runtime: &Arcade,
     pipeline: &Pipeline,
@@ -796,8 +803,25 @@ fn pipeline_offer(
         {
             if first.link.is_some() {
                 first_info.inputs.clone()
+            } else if is_logic(&first.tool_id) {
+                // A flow that starts with a logic block (If, Save…) takes what its first tool takes.
+                order
+                    .iter()
+                    .find(|node| node.link.is_some() || !is_logic(&node.tool_id))
+                    .map(|node| match &node.link {
+                        Some(_) => node
+                            .describe(runtime)
+                            .map(|info| info.inputs)
+                            .unwrap_or_default(),
+                        None => tools
+                            .iter()
+                            .find(|t| t.id == node.tool_id)
+                            .map(link_accepts)
+                            .unwrap_or_default(),
+                    })
+                    .unwrap_or_default()
             } else {
-                link_accepts(tools.iter().find(|t| t.id == first.tool_id).unwrap())
+                link_accepts(catalog_tool(&tools, &first.tool_id)?)
             }
         } else {
             Vec::new()
@@ -809,8 +833,9 @@ fn pipeline_offer(
         interactive: first_info.interactive,
     };
     for node in order {
-        if node.link.is_none() {
-            let tool = tools.iter().find(|t| t.id == node.tool_id).unwrap();
+        // Logic blocks (If, Wait, Merge, Save, Move, Notify…) run inside Box and aren't catalog tools.
+        if node.link.is_none() && !is_logic(&node.tool_id) {
+            let tool = catalog_tool(&tools, &node.tool_id)?;
             if tool.status != ImplementationStatus::Implemented
                 || tool.execution.get("runtime").and_then(Value::as_str) == Some("wasm")
                 || (!tool.inputs.is_empty() && link_accepts(tool).is_empty())
@@ -830,6 +855,11 @@ fn pipeline_offer(
                 .map_err(|e| LinkError::unavailable(e.to_string()))?
                 .outputs
             {
+                // A logic block passes on whatever reaches it ("*"), which isn't a Link type: a flow that ends in
+                // Save or Notify hands nothing back to the caller.
+                if output == "*" {
+                    continue;
+                }
                 let kind = link_type_of_output(&output);
                 if !offer.produces.contains(&kind) {
                     offer.produces.push(kind);
@@ -1434,6 +1464,51 @@ mod tests {
         assert!(cards.iter().filter(|a| a.id.starts_with("box:")).count() > 80);
     }
 
+    /// Tools Box keeps to itself, and why.
+    const KEPT_IN_BOX: &[(&str, &str)] = &[
+        ("arcade.screen.screenshot", "owns a live screen picker"),
+        ("arcade.screen.recorder", "owns a live screen picker"),
+        ("arcade.screen.ocr", "owns a live screen picker"),
+        ("arcade.screen.qr", "owns a live screen picker"),
+        ("arcade.screen.color", "owns a live screen picker"),
+        ("arcade.screen.ruler", "owns a live screen picker"),
+        ("arcade.screen.pin", "owns a live screen picker"),
+        (
+            "arcade.system.clipboard-history",
+            "your private clipboard store, opted into in Box",
+        ),
+        (
+            "arcade.system.paste-plain",
+            "pastes into the app that was in front of Box",
+        ),
+    ];
+
+    #[test]
+    fn every_new_tool_reaches_other_apps_unless_listed_here() {
+        // Box builds its Link actions from its catalog when it starts, so a new tool appears in Find, Wheel, file
+        // menus and the browser extension without their releasing anything. A tool whose inputs other apps can't
+        // send is dropped quietly, so each one Box keeps to itself is named here: adding a tool fails this test
+        // until it is either offered or listed with its reason.
+        let catalog = crate::catalog::builtin_catalog().unwrap();
+        let offered: std::collections::BTreeSet<String> = cards()
+            .iter()
+            .filter_map(|a| a.id.strip_prefix("box:"))
+            .map(|id| id.split('#').next().unwrap().to_string())
+            .collect();
+        let kept: std::collections::BTreeSet<&str> = catalog
+            .tools
+            .iter()
+            .filter(|t| t.status == ImplementationStatus::Implemented && !offered.contains(&t.id))
+            .map(|t| t.id.as_str())
+            .collect();
+        let expected: std::collections::BTreeSet<&str> =
+            KEPT_IN_BOX.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            kept, expected,
+            "a tool other apps don't get must be listed in KEPT_IN_BOX with its reason (or made shareable)"
+        );
+    }
+
     #[test]
     fn media_link_tools_are_offered_on_browser_video_and_audio() {
         use arcade_link::manifest::surface;
@@ -1735,6 +1810,39 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn flows_with_logic_blocks_are_offered_to_other_apps() {
+        // If, Save and the other logic blocks aren't catalog tools; a flow that uses them must still be an action
+        // (it once panicked looking them up) and never advertise their "*" output as a content type.
+        let (_dir, runtime) = runtime();
+        let folder = tempfile::tempdir().unwrap();
+        runtime.save_pipeline(serde_json::from_value(json!({
+            "id": "urgent", "name": "Shout urgent notes", "version": 1,
+            "nodes": [
+                {"id":"check", "toolId":"flow.if", "inputs":[{"kind":"external", "index":0}],
+                 "options":{"test":{"field":"text","op":"contains","value":"urgent"}}},
+                {"id":"upper", "toolId":"arcade.text.case", "inputs":[{"kind":"node", "nodeId":"check", "outputIndex":0}],
+                 "options":{"mode":"upper"}},
+                {"id":"keep", "toolId":"flow.save", "inputs":[{"kind":"node", "nodeId":"upper", "outputIndex":0}],
+                 "options":{"folder": folder.path()}}
+            ], "outputNodes":["keep"]
+        })).unwrap()).unwrap();
+        let offer = pipelines(&runtime, Some(&ProviderCache::new()))
+            .unwrap()
+            .into_iter()
+            .find(|p| p.id == "urgent")
+            .expect("the flow is offered");
+        assert_eq!(offer.accepts, vec!["text/plain"]);
+        assert!(offer.produces.is_empty(), "{:?}", offer.produces);
+        let actions = pipeline_actions(&runtime, Some(&ProviderCache::new()));
+        let own = actions
+            .iter()
+            .find(|a| a.id == "box.pipeline:urgent")
+            .expect("its own action");
+        assert!(own.produces.iter().all(|p| p != "*"));
+        assert!(own.accepts.iter().all(|p| p != "*"));
     }
 
     #[test]
