@@ -2,7 +2,7 @@
 
 use crate::*;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn terminate_process(
     pid: u32,
     process_name: String,
@@ -17,12 +17,12 @@ pub(crate) fn terminate_process(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn window_pin_status() -> window_pin::WindowPinStatus {
     window_pin::status()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_window_pin(
     pinned: bool,
     app: tauri::AppHandle,
@@ -85,7 +85,7 @@ pub(crate) async fn run_screen_tool(
     result
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn screen_recording_status(
     recorder: tauri::State<'_, screen_capture::ScreenRecorder>,
 ) -> screen_capture::ScreenRecordingSnapshot {

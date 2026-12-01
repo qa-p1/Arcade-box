@@ -881,12 +881,12 @@ fn windows_foreground_application_name() -> Option<String> {
     None
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clipboard_history_status(history: State<'_, ClipboardHistory>) -> ClipboardHistoryStatus {
     history.status()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_clipboard_history(
     query: String,
     history: State<'_, ClipboardHistory>,
@@ -894,7 +894,7 @@ pub fn list_clipboard_history(
     history.list(&query)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_clipboard_history_enabled(
     enabled: bool,
     history: State<'_, ClipboardHistory>,
@@ -902,7 +902,7 @@ pub fn set_clipboard_history_enabled(
     history.set_enabled(enabled)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_clipboard_history_retention(
     days: u16,
     history: State<'_, ClipboardHistory>,
@@ -910,7 +910,7 @@ pub fn set_clipboard_history_retention(
     history.set_retention_days(days)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_clipboard_history_exclusions(
     applications: Vec<String>,
     history: State<'_, ClipboardHistory>,
@@ -918,7 +918,7 @@ pub fn set_clipboard_history_exclusions(
     history.set_excluded_applications(applications)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pin_clipboard_history_item(
     id: String,
     pinned: bool,
@@ -927,7 +927,7 @@ pub fn pin_clipboard_history_item(
     history.pin(&id, pinned)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_clipboard_history_item(
     id: String,
     history: State<'_, ClipboardHistory>,
@@ -935,12 +935,12 @@ pub fn delete_clipboard_history_item(
     history.delete(&id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_clipboard_history(history: State<'_, ClipboardHistory>) -> Result<(), String> {
     history.clear()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copy_clipboard_history_item(
     id: String,
     app: tauri::AppHandle,

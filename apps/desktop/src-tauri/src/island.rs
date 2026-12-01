@@ -166,14 +166,79 @@ pub(crate) fn island_ready(window: tauri::WebviewWindow) {
 /// Bottom edge (logical px) of the Island's visible card, from the last input region.
 #[cfg(target_os = "linux")]
 pub(crate) static ISLAND_REGION_BOTTOM: Mutex<Option<f64>> = Mutex::new(None);
+/// The Island window's current height on Hyprland (logical px), as last applied.
 #[cfg(target_os = "linux")]
-pub(crate) static ISLAND_FIT: Mutex<(u64, f64)> = Mutex::new((0, 0.0));
+pub(crate) static ISLAND_FIT: Mutex<f64> = Mutex::new(0.0);
 /// Room below the card for its shadow.
 #[cfg(target_os = "linux")]
 pub(crate) const ISLAND_SHADOW_ROOM: f64 = 24.0;
 /// Longer than the card's height animation, so a shrinking card is never clipped.
 #[cfg(target_os = "linux")]
 pub(crate) const ISLAND_SHRINK_DELAY: std::time::Duration = std::time::Duration::from_millis(360);
+
+/// What the fit worker does with the newest wanted height.
+#[cfg(target_os = "linux")]
+#[derive(Debug, PartialEq)]
+pub(crate) enum FitStep {
+    /// The window already has this height.
+    Done,
+    /// Grow at once, so the card is never clipped.
+    Grow,
+    /// Shrink once the card's animation is over (and only if nothing newer came meanwhile).
+    ShrinkLater,
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn fit_step(current: f64, wanted: f64) -> FitStep {
+    if (current - wanted).abs() < 1.0 {
+        FitStep::Done
+    } else if wanted > current {
+        FitStep::Grow
+    } else {
+        FitStep::ShrinkLater
+    }
+}
+
+#[cfg(target_os = "linux")]
+static FIT_QUEUE: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<(f64, f64)>>> =
+    std::sync::OnceLock::new();
+
+/// One worker applies the Island's fits, in order, newest first. Each fit runs hyprctl three times (tens of ms), and
+/// the card reports a new height for every change of the results list, so a thread per fit let an older, smaller fit
+/// land after a newer one: the window shrank under the card, or jumped, at random (the Island "glitching by itself").
+#[cfg(target_os = "linux")]
+fn fit_worker(queue: std::sync::mpsc::Receiver<(f64, f64)>) {
+    use std::sync::mpsc::RecvTimeoutError;
+    while let Ok(mut wanted) = queue.recv() {
+        loop {
+            // Only the newest height matters.
+            while let Ok(newer) = queue.try_recv() {
+                wanted = newer;
+            }
+            let current = *ISLAND_FIT
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match fit_step(current, wanted.1) {
+                FitStep::Done => break,
+                FitStep::ShrinkLater => match queue.recv_timeout(ISLAND_SHRINK_DELAY) {
+                    Ok(newer) => {
+                        wanted = newer;
+                        continue;
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => return,
+                },
+                FitStep::Grow => {}
+            }
+            if hyprland::place_island(wanted.0, wanted.1, false) {
+                *ISLAND_FIT
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = wanted.1;
+            }
+            break;
+        }
+    }
+}
 
 /// BR-2: Hyprland hit-tests a floating window by its box and ignores the surface's input region
 /// (`ViewHitTester::windowAt`, 0.56), so the transparent canvas below the card took clicks meant for the window
@@ -196,33 +261,15 @@ pub(crate) fn fit_island_window(window: &tauri::WebviewWindow) {
     let target = (bottom + ISLAND_SHADOW_ROOM)
         .ceil()
         .clamp(1.0, canvas.height);
-    let (generation, shrink) = {
-        let mut fit = ISLAND_FIT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if (fit.1 - target).abs() < 1.0 {
-            return;
-        }
-        fit.0 = fit.0.wrapping_add(1);
-        let shrink = target < fit.1;
-        if !shrink {
-            fit.1 = target;
-        }
-        (fit.0, shrink)
-    };
-    std::thread::spawn(move || {
-        if shrink {
-            std::thread::sleep(ISLAND_SHRINK_DELAY);
-            let mut fit = ISLAND_FIT
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if fit.0 != generation {
-                return;
-            }
-            fit.1 = target;
-        }
-        hyprland::place_island(canvas.width, target, false);
+    let queue = FIT_QUEUE.get_or_init(|| {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || fit_worker(receiver));
+        Mutex::new(sender)
     });
+    let _ = queue
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .send((canvas.width, target));
 }
 
 /// Restrict pointer input to the visible surface. The transparent canvas exists
@@ -309,10 +356,9 @@ pub(crate) fn show_island(window: &tauri::WebviewWindow) {
         // The window was just set to the full canvas: fit it to the card again (BR-2).
         #[cfg(target_os = "linux")]
         {
-            ISLAND_FIT
+            *ISLAND_FIT
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .1 = height;
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = height;
             fit_island_window(&island);
         }
         // TEMPORARY_MOTION_EVAL_START
@@ -582,5 +628,17 @@ pub(crate) fn request_hide_island(
 pub(crate) fn hide_island_app(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("island") {
         request_hide_island(&window, std::time::Duration::ZERO);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::{FitStep, fit_step};
+
+    #[test]
+    fn fits_grow_at_once_shrink_later_and_ignore_sub_pixel_changes() {
+        assert_eq!(fit_step(300.0, 300.4), FitStep::Done);
+        assert_eq!(fit_step(300.0, 420.0), FitStep::Grow);
+        assert_eq!(fit_step(420.0, 300.0), FitStep::ShrinkLater);
     }
 }
