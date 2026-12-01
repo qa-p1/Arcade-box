@@ -47,7 +47,7 @@ test('problems name what is missing', () => {
   const problems = flowProblems(nodes, [], tools, 'file/image', () => '');
   assert.ok(problems.includes('Connect Start to the first block.'));
   assert.ok(problems.includes('Save to folder needs a wire into it.'));
-  assert.ok(problems.includes('Choose the folder Save to folder writes to.'));
+  assert.ok(problems.includes('Choose the folder Save to folder puts files in.'));
 });
 
 test('triggers read as plain sentences and every template is wired', () => {

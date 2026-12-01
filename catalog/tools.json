@@ -9518,6 +9518,230 @@
       }
     },
     {
+      "id": "arcade.text.extract",
+      "version": "0.1.0",
+      "apiVersion": "1",
+      "name": "Extract from Text",
+      "description": "Pull emails, links, phone numbers, numbers, hashtags or your own pattern out of text, one per line.",
+      "category": "Text & Data",
+      "aliases": [
+        "extract emails",
+        "find links",
+        "pull phone numbers",
+        "regex extract"
+      ],
+      "privacyClass": "LOCAL",
+      "inputs": [
+        "text/plain"
+      ],
+      "outputs": [
+        "text/plain"
+      ],
+      "providers": [
+        "core.text"
+      ],
+      "permissions": {
+        "filesystem": {
+          "read": "none",
+          "write": "none"
+        },
+        "network": "none"
+      },
+      "execution": {
+        "runtime": "builtin"
+      },
+      "status": "implemented",
+      "platforms": {
+        "windows": "implemented",
+        "macos": "implemented",
+        "wayland": "implemented",
+        "x11": "implemented"
+      },
+      "phrases": [
+        "get all emails from text",
+        "list the links in this text",
+        "find phone numbers"
+      ],
+      "ui": {
+        "version": 1,
+        "input": {
+          "kind": "text",
+          "label": "Text"
+        },
+        "controls": [
+          {
+            "key": "what",
+            "label": "Find",
+            "type": "select",
+            "default": "emails",
+            "choices": [
+              {
+                "value": "emails",
+                "label": "Email addresses"
+              },
+              {
+                "value": "links",
+                "label": "Links"
+              },
+              {
+                "value": "phones",
+                "label": "Phone numbers"
+              },
+              {
+                "value": "numbers",
+                "label": "Numbers"
+              },
+              {
+                "value": "hashtags",
+                "label": "Hashtags"
+              },
+              {
+                "value": "custom",
+                "label": "My own pattern"
+              }
+            ]
+          },
+          {
+            "key": "pattern",
+            "label": "Pattern (regular expression)",
+            "type": "text",
+            "placeholder": "INV-\\d+",
+            "showWhen": {
+              "key": "what",
+              "equals": "custom"
+            }
+          },
+          {
+            "key": "unique",
+            "label": "Each one once",
+            "type": "toggle",
+            "default": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "arcade.text.template",
+      "version": "0.1.0",
+      "apiVersion": "1",
+      "name": "Fill a Template",
+      "description": "Put text into a template: {text} the text, {first} its first line, {lines} and {words} counts, {date} and {time} now.",
+      "category": "Text & Data",
+      "aliases": [
+        "text template",
+        "wrap text",
+        "format message"
+      ],
+      "privacyClass": "LOCAL",
+      "inputs": [
+        "text/plain"
+      ],
+      "outputs": [
+        "text/plain"
+      ],
+      "providers": [
+        "core.text"
+      ],
+      "permissions": {
+        "filesystem": {
+          "read": "none",
+          "write": "none"
+        },
+        "network": "none"
+      },
+      "execution": {
+        "runtime": "builtin"
+      },
+      "status": "implemented",
+      "platforms": {
+        "windows": "implemented",
+        "macos": "implemented",
+        "wayland": "implemented",
+        "x11": "implemented"
+      },
+      "phrases": [
+        "put this text in a template",
+        "make a message from text"
+      ],
+      "ui": {
+        "version": 1,
+        "input": {
+          "kind": "text",
+          "label": "Text"
+        },
+        "controls": [
+          {
+            "key": "template",
+            "label": "Template",
+            "type": "text",
+            "default": "{text}",
+            "placeholder": "- [ ] {first} ({date})",
+            "help": "{text}, {first}, {lines}, {words}, {date}, {time}; \\n starts a new line."
+          }
+        ]
+      }
+    },
+    {
+      "id": "arcade.text.json-query",
+      "version": "0.1.0",
+      "apiVersion": "1",
+      "name": "JSON Query",
+      "description": "Read a value out of JSON by its path, such as user.name, items[0].price or items[*].name for every item.",
+      "category": "Text & Data",
+      "aliases": [
+        "json path",
+        "read json value",
+        "jq"
+      ],
+      "privacyClass": "LOCAL",
+      "inputs": [
+        "text/plain"
+      ],
+      "outputs": [
+        "text/plain"
+      ],
+      "providers": [
+        "core.text"
+      ],
+      "permissions": {
+        "filesystem": {
+          "read": "none",
+          "write": "none"
+        },
+        "network": "none"
+      },
+      "execution": {
+        "runtime": "builtin"
+      },
+      "status": "implemented",
+      "platforms": {
+        "windows": "implemented",
+        "macos": "implemented",
+        "wayland": "implemented",
+        "x11": "implemented"
+      },
+      "phrases": [
+        "get a value from json",
+        "pick a field from json"
+      ],
+      "ui": {
+        "version": 1,
+        "input": {
+          "kind": "text",
+          "label": "JSON"
+        },
+        "controls": [
+          {
+            "key": "path",
+            "label": "Path",
+            "type": "text",
+            "placeholder": "items[*].name",
+            "help": "Dots between names, [0] for a position, [*] for every item. Empty: the whole JSON, tidied."
+          }
+        ]
+      }
+    },
+    {
       "id": "arcade.convert.calculator",
       "version": "0.1.0",
       "apiVersion": "1",

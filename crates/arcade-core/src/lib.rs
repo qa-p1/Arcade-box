@@ -141,6 +141,7 @@ mod type_label_tests {
 }
 
 type PipelineConfirmation = Arc<dyn Fn(&pipeline::Pipeline, &[String]) -> bool + Send + Sync>;
+type FlowActions = Arc<dyn Fn(pipeline::FlowAction) -> Result<(), String> + Send + Sync>;
 
 pub struct Arcade {
     base_catalog: Catalog,
@@ -151,6 +152,7 @@ pub struct Arcade {
     default_output_directory: String,
     plugins: plugins::PluginRuntime,
     pub(crate) pipeline_confirmation: OnceLock<PipelineConfirmation>,
+    pub(crate) flow_actions: OnceLock<FlowActions>,
     pub(crate) link_registry: OnceLock<arcade_link::SharedRegistry>,
     _ephemeral_data: Option<tempfile::TempDir>,
 }
@@ -226,6 +228,7 @@ impl Arcade {
             default_output_directory,
             plugins,
             pipeline_confirmation: OnceLock::new(),
+            flow_actions: OnceLock::new(),
             link_registry: OnceLock::new(),
             _ephemeral_data: ephemeral_data,
         };
@@ -593,6 +596,15 @@ impl Arcade {
 
     pub fn refresh_pipeline_catalog(&self) -> Result<(), CoreError> {
         self.refresh_plugin_catalog()
+    }
+
+    /// What the host does for a flow's Notify and Open blocks (show a notification, open a file or link).
+    /// Without it those blocks pass their input on and do nothing else.
+    pub fn set_flow_actions(
+        &self,
+        act: impl Fn(pipeline::FlowAction) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        let _ = self.flow_actions.set(Arc::new(act));
     }
 
     pub fn set_pipeline_confirmation(

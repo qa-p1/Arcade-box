@@ -72,6 +72,9 @@ Generated from [`catalog/tools.json`](../catalog/tools.json) by `python3 catalog
 | arcade.text.markdown | implemented | Text & Data | core.markdown | LOCAL | implemented | implemented | implemented | implemented | text/markdown → file/html | Pending |
 | arcade.text.statistics | implemented | Text & Data | core.text | LOCAL | implemented | implemented | implemented | implemented | text/plain → structured/text-statistics | Pending |
 | arcade.text.lorem | implemented | Text & Data | core.text | LOCAL | implemented | implemented | implemented | implemented |  → text/plain | Pending |
+| arcade.text.extract | implemented | Text & Data | core.text | LOCAL | implemented | implemented | implemented | implemented | text/plain → text/plain | Pending |
+| arcade.text.template | implemented | Text & Data | core.text | LOCAL | implemented | implemented | implemented | implemented | text/plain → text/plain | Pending |
+| arcade.text.json-query | implemented | Text & Data | core.text | LOCAL | implemented | implemented | implemented | implemented | text/plain → text/plain | Pending |
 | arcade.convert.calculator | implemented | Converters & Calculators | core.calculator | LOCAL | implemented | implemented | implemented | implemented | text/plain → text/plain, structured/calculation | `arcade-core/src/converter_tools/calculator.rs`: `calculator_parses_functions_and_precedence` |
 | arcade.convert.percentage | implemented | Converters & Calculators | core.calculator | LOCAL | implemented | implemented | implemented | implemented |  → structured/calculation | `arcade-core/src/converter_tools/finance.rs`: `percentage_modes_cover_everyday_cases` |
 | arcade.convert.loan | implemented | Converters & Calculators | core.calculator | LOCAL | implemented | implemented | implemented | implemented |  → structured/calculation | `arcade-core/src/converter_tools/finance.rs`: `loan_emi_matches_the_standard_formula` |

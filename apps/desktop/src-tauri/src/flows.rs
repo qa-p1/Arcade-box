@@ -171,6 +171,21 @@ pub(crate) fn choose_flow_folder(app: tauri::AppHandle) -> Result<Option<String>
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+/// The file an "Add to a file" block writes to (made on its first run if it doesn't exist).
+#[tauri::command(async)]
+pub(crate) fn choose_flow_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_file_name("flow-log.csv")
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 /// Saves a flow's switch, trigger and layout. The run log stays as it is.
 #[tauri::command(async)]
 pub(crate) fn set_flow_settings(
@@ -437,6 +452,34 @@ type Pending = HashMap<PathBuf, (String, u64, Instant)>;
 struct Watch {
     path: PathBuf,
     _watcher: notify::RecommendedWatcher,
+}
+
+/// A flow's Notify and Open blocks.
+pub(crate) fn act(
+    app: &tauri::AppHandle,
+    action: arcade_core::pipeline::FlowAction,
+) -> Result<(), String> {
+    use arcade_core::pipeline::FlowAction;
+    use tauri_plugin_notification::NotificationExt;
+    match action {
+        FlowAction::Notify { title, message } => app
+            .notification()
+            .builder()
+            .title(title)
+            .body(message)
+            .show()
+            .map_err(|e| e.to_string()),
+        FlowAction::Open { target } => {
+            if target.starts_with("https://") || target.starts_with("http://") {
+                app.opener().open_url(target, None::<&str>)
+            } else if Path::new(&target).exists() {
+                app.opener().open_path(target, None::<&str>)
+            } else {
+                return Err("Open takes a file or a web link.".into());
+            }
+            .map_err(|e| e.to_string())
+        }
+    }
 }
 
 /// Starts the scheduler. Call once, after the runtime is managed.

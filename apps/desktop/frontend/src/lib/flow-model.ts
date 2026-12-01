@@ -7,7 +7,13 @@
 import type { Pipeline, PipelineInputSource, PipelineLinkNode, PipelineNode, ToolSummary } from './contracts';
 
 export const START = 'start';
-export const LOGIC = { if: 'flow.if', wait: 'flow.wait', merge: 'flow.merge', save: 'flow.save' } as const;
+export const LOGIC = {
+  if: 'flow.if', wait: 'flow.wait', merge: 'flow.merge',
+  save: 'flow.save', move: 'flow.move', rename: 'flow.rename', append: 'flow.append', notify: 'flow.notify', open: 'flow.open',
+} as const;
+/** The palette's two groups of built-in blocks. */
+export const LOGIC_BLOCKS = [LOGIC.if, LOGIC.wait, LOGIC.merge] as const;
+export const OUTPUT_BLOCKS = [LOGIC.save, LOGIC.move, LOGIC.rename, LOGIC.append, LOGIC.notify, LOGIC.open] as const;
 export type LogicId = (typeof LOGIC)[keyof typeof LOGIC];
 export const LOGIC_IDS: readonly string[] = Object.values(LOGIC);
 
@@ -44,12 +50,32 @@ export interface CanvasEdge { id: string; source: string; target: string; source
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+export function logicIcon(id: string): 'code' | 'clock' | 'layout' | 'folder' | 'arrowRight' | 'edit' | 'list' | 'info' | 'external' | 'sparkle' {
+  switch (id) {
+    case LOGIC.if: return 'code';
+    case LOGIC.wait: return 'clock';
+    case LOGIC.merge: return 'layout';
+    case LOGIC.save: return 'folder';
+    case LOGIC.move: return 'arrowRight';
+    case LOGIC.rename: return 'edit';
+    case LOGIC.append: return 'list';
+    case LOGIC.notify: return 'info';
+    case LOGIC.open: return 'external';
+    default: return 'sparkle';
+  }
+}
+
 export function logicName(id: string): string {
   switch (id) {
     case LOGIC.if: return 'If';
     case LOGIC.wait: return 'Wait';
     case LOGIC.merge: return 'Merge';
     case LOGIC.save: return 'Save to folder';
+    case LOGIC.move: return 'Move to folder';
+    case LOGIC.rename: return 'Rename';
+    case LOGIC.append: return 'Add to a file';
+    case LOGIC.notify: return 'Notify';
+    case LOGIC.open: return 'Open';
     default: return id;
   }
 }
@@ -266,11 +292,21 @@ export function flowProblems(nodes: CanvasNode[], edges: CanvasEdge[], tools: To
       const test = node.data.options.test as { field?: string; op?: string; value?: string } | undefined;
       if (!test?.field || !test.op) problems.push('Choose what the If block checks.');
     }
-    if (node.data.toolId === LOGIC.save && !/^([a-zA-Z]:[\\/]|\/|\\\\)/.test(String(node.data.options.folder ?? ''))) problems.push('Choose the folder Save to folder writes to.');
+    if ((node.data.toolId === LOGIC.save || node.data.toolId === LOGIC.move) && !isAbsolute(node.data.options.folder)) problems.push(`Choose the folder ${name} puts files in.`);
+    if (node.data.toolId === LOGIC.append && !isAbsolute(node.data.options.file)) problems.push('Choose the file Add to a file writes to.');
     const problem = optionsProblem(node);
     if (problem) problems.push(`${name}: ${problem}`);
   }
   return problems;
+}
+
+function isAbsolute(path: unknown): boolean {
+  return /^([a-zA-Z]:[\\/]|\/|\\\\)/.test(String(path ?? ''));
+}
+
+/** Built-in blocks that keep or show a flow's result (so a flow that runs by itself isn't wasted). */
+export function keepsResult(toolId: string): boolean {
+  return (OUTPUT_BLOCKS as readonly string[]).includes(toolId);
 }
 
 export interface Template {
@@ -316,6 +352,23 @@ export const TEMPLATES: Template[] = [
     blocks: [
       { id: 'clean', toolId: 'arcade.text.clean' },
       { id: 'save', toolId: LOGIC.save, options: { folder: '' }, from: 'clean' },
+    ],
+  },
+  {
+    id: 'file-screenshots', name: 'File screenshots by date', description: 'A screenshot lands in a folder: put the date in its name and move it to an archive folder.',
+    trigger: { kind: 'folder', path: '', pattern: '*.png' }, input: 'file/image',
+    blocks: [
+      { id: 'rename', toolId: LOGIC.rename, options: { pattern: '{date} {name}' } },
+      { id: 'move', toolId: LOGIC.move, options: { folder: '' }, from: 'rename' },
+    ],
+  },
+  {
+    id: 'log-copied-links', name: 'Keep a list of copied links', description: 'Copy text with a link in it: add the link to a list file and tell you.',
+    trigger: { kind: 'clipboard', contains: 'http' }, input: 'text/plain',
+    blocks: [
+      { id: 'links', toolId: 'arcade.text.extract', options: { what: 'links', unique: true } },
+      { id: 'list', toolId: LOGIC.append, options: { file: '', line: '{date} {time},{text}' }, from: 'links' },
+      { id: 'tell', toolId: LOGIC.notify, options: { title: 'Link saved', message: '{text}' }, from: 'list' },
     ],
   },
   {

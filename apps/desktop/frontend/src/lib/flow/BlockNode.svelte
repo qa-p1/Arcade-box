@@ -4,7 +4,7 @@
   import { Handle, Position } from '@xyflow/svelte';
   import Icon from '../Icon.svelte';
   import type { IconName } from '../icon-names';
-  import { LOGIC, logicName, type BlockData } from '../flow-model';
+  import { LOGIC, logicIcon, logicName, type BlockData } from '../flow-model';
   import { flowCanvas } from './context';
 
   let { id, type, data, selected }: { id: string; type: string; data: BlockData; selected?: boolean } = $props();
@@ -12,7 +12,7 @@
   const canvas = flowCanvas();
   const tool = $derived(type === 'tool' ? canvas.tools().find((item) => item.id === data.toolId) : undefined);
   const title = $derived(type === 'start' ? 'Start' : type === 'logic' ? logicName(data.toolId) : tool?.name ?? data.link?.action ?? data.toolId);
-  const icon = $derived<IconName>(type === 'start' ? 'play' : data.toolId === LOGIC.if ? 'code' : data.toolId === LOGIC.wait ? 'clock' : data.toolId === LOGIC.merge ? 'layout' : data.toolId === LOGIC.save ? 'folder' : 'sparkle');
+  const icon = $derived<IconName>(type === 'start' ? 'play' : type === 'logic' ? logicIcon(data.toolId) : 'sparkle');
   const detail = $derived(canvas.detail(id));
   const status = $derived(canvas.status(id));
   const takesInput = $derived(type !== 'start');

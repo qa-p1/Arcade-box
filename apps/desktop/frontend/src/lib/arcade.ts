@@ -382,6 +382,11 @@ export async function chooseFlowFolder(): Promise<string | null> {
   return invoke<string | null>('choose_flow_folder');
 }
 
+export async function chooseFlowFile(): Promise<string | null> {
+  requireDesktopRuntime();
+  return invoke<string | null>('choose_flow_file');
+}
+
 export async function watchFlowsChanged(handler: () => void): Promise<() => void> {
   if (!isDesktopRuntime()) return () => {};
   return listen('arcade://flows-changed', handler);

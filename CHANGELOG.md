@@ -12,7 +12,12 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   (once it stops growing; unfinished downloads and Box's own results are skipped), on a schedule (every N minutes or
   hours, daily or weekly at a time), when you copy text, or when Box starts. Each flow has an on/off switch and a log
   of its last runs; a flow that starts more than 20 times in a minute switches itself off. Test runs show which
-  blocks ran, and five templates get you started. Saved flows still run from search, Wheel, Find and Link.
+  blocks ran, and seven templates get you started. Saved flows still run from search, Wheel, Find and Link.
+- Flow result blocks: **Move to folder** and **Rename** (they act on your file itself, such as the one that landed in
+  the watched folder; `{date} {name}` style names), **Add to a file** (one line per run in a text or CSV file),
+  **Notify** (a desktop notification) and **Open** (in its usual app).
+- New tools, for flows and on their own: **Extract from Text** (emails, links, phone numbers, numbers, hashtags or
+  your own pattern), **Fill a Template** (`{text}`, `{first}`, `{date}`…) and **JSON Query** (`items[*].name`).
 
 ### Fixed
 

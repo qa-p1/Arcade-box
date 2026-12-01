@@ -12,13 +12,13 @@
   import { provideFlowCanvas } from './flow/context';
   import type { Pipeline, PipelineNode, SelectedFile, ToolInput, ToolOutput, ToolSummary } from './contracts';
   import {
-    cancelResultLinkAction, chooseFlowFolder, copyText, deletePipeline, listFlows, listTools, openArtifact, pipelineLinkActions,
+    cancelResultLinkAction, chooseFlowFile, chooseFlowFolder, copyText, deletePipeline, listFlows, listTools, openArtifact, pipelineLinkActions,
     revealArtifact, runPipeline, savePipeline, selectFiles, setFlowSettings, watchFlowsChanged, watchLinkChanged, type PipelineLinkAction,
   } from './arcade';
   import { fileInputMime, isRunnable, typeLabel } from './tool-utils';
   import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem, type UiValues } from './standard-ui';
   import {
-    DAYS, LOGIC, START, TEMPLATES, connectionProblem, describeTrigger, edgeId, flowProblems, freshId, fromPipeline, fromTemplate, layoutOf,
+    DAYS, LOGIC, LOGIC_BLOCKS, OUTPUT_BLOCKS, START, TEMPLATES, keepsResult, logicIcon, connectionProblem, describeTrigger, edgeId, flowProblems, freshId, fromPipeline, fromTemplate, layoutOf,
     isLogic, logicName, templateAvailable, timeAgo, toPipeline, triggerInput,
     type BlockData, type CanvasEdge, type CanvasNode, type Every, type FlowEntry, type FlowSettings, type Template, type Trigger,
   } from './flow-model';
@@ -93,7 +93,7 @@
     ...(trigger.kind === 'folder' && !trigger.path ? ['Choose the folder that starts the flow.'] : []),
     ...flowProblems(canvasNodes, canvasEdges, allTools, inputType, optionsProblem),
   ] : []);
-  const keepsNothing = $derived(trigger.kind !== 'manual' && !nodes.some((node) => node.data.toolId === LOGIC.save));
+  const keepsNothing = $derived(trigger.kind !== 'manual' && !nodes.some((node) => keepsResult(node.data.toolId)));
 
   const palette = $derived.by(() => {
     const query = paletteQuery.trim().toLowerCase();
@@ -164,7 +164,11 @@
       }
       case LOGIC.wait: return `${Number(options.seconds ?? 0)} s`;
       case LOGIC.merge: return 'Whichever arrives';
-      case LOGIC.save: return String(options.folder || 'Choose a folder');
+      case LOGIC.save: case LOGIC.move: return String(options.folder || 'Choose a folder');
+      case LOGIC.rename: return String(options.pattern || '{name}');
+      case LOGIC.append: return String(options.file || 'Choose a file');
+      case LOGIC.notify: return String(options.title || 'Arcade Box');
+      case LOGIC.open: return 'In its usual app';
       default: {
         const tool = allTools.find((item) => item.id === node.data.toolId);
         if (!tool) return 'Not installed';
@@ -173,6 +177,15 @@
     }
   }
 
+  const BLOCK_DEFAULTS: Record<string, Record<string, unknown>> = {
+    [LOGIC.if]: { test: { field: 'extension', op: 'is', value: '' } },
+    [LOGIC.wait]: { seconds: 10 },
+    [LOGIC.save]: { folder: '' },
+    [LOGIC.move]: { folder: '', pattern: '' },
+    [LOGIC.rename]: { pattern: '{date} {name}' },
+    [LOGIC.append]: { file: '', line: '{date} {time},{text}' },
+    [LOGIC.notify]: { title: 'Arcade Box', message: '{text}' },
+  };
   const FIELDS: Record<string, string> = { name: 'Name', extension: 'Extension', type: 'Type', size: 'Size', text: 'Text' };
   const OPS: Record<string, string> = { is: 'is', is_not: 'is not', contains: 'contains', starts_with: 'starts with', ends_with: 'ends with', greater: 'is over', less: 'is under' };
 
@@ -259,7 +272,7 @@
     });
     edges = canvas.edges;
     openEditor();
-    message = trigger.kind === 'folder' ? 'Choose the folder to watch on Start, and where Save to folder puts the results.' : 'Choose where Save to folder puts the results.';
+    message = 'Pick the folders and files the blocks ask for (the list under the canvas says which), then save and switch the flow on.';
   }
 
   function editFlow(entry: FlowEntry): void {
@@ -297,7 +310,7 @@
     const below = nodes.filter((node) => Math.abs(node.position.x - (from.position.x + 260)) < 130).length;
     const tool = kind === 'tool' ? allTools.find((item) => item.id === toolId) : undefined;
     const options: Record<string, unknown> = kind === 'logic'
-      ? toolId === LOGIC.if ? { test: { field: 'extension', op: 'is', value: '' } } : toolId === LOGIC.wait ? { seconds: 10 } : toolId === LOGIC.save ? { folder: '' } : {}
+      ? BLOCK_DEFAULTS[toolId] ? structuredClone(BLOCK_DEFAULTS[toolId]) : {}
       : tool ? toolOptions(tool, defaultUiValues(tool.ui)) : {};
     const node: Node<BlockData> = { id, type: kind, position: { x: from.position.x + 260, y: from.position.y + below * 140 }, data: { toolId, options, ...(link ? { link } : {}) } };
     nodes = [...nodes, node];
@@ -365,6 +378,11 @@
   async function pickTriggerFolder(): Promise<void> {
     const path = await chooseFlowFolder().catch((cause) => { error = errorMessage(cause); return null; });
     if (path && trigger.kind === 'folder') trigger = { ...trigger, path };
+  }
+
+  async function pickAppendFile(id: string): Promise<void> {
+    const path = await chooseFlowFile().catch((cause) => { error = errorMessage(cause); return null; });
+    if (path) setOption(id, 'file', path);
   }
 
   async function pickSaveFolder(id: string): Promise<void> {
@@ -546,12 +564,14 @@
     <div class="editor-grid">
       <aside class="palette" aria-label="Blocks">
         <input type="search" bind:value={paletteQuery} placeholder="Find a block" aria-label="Find a block" />
-        <div class="palette-group" role="group" aria-label="Logic">
-          <span class="palette-caption">Logic</span>
-          {#each [LOGIC.if, LOGIC.wait, LOGIC.merge, LOGIC.save] as id (id)}
-            <button class="palette-item" onclick={() => addBlock(id, 'logic')}><Icon name={id === LOGIC.if ? 'code' : id === LOGIC.wait ? 'clock' : id === LOGIC.merge ? 'layout' : 'folder'} size={13} /><span>{logicName(id)}</span></button>
-          {/each}
-        </div>
+        {#each [['Logic', LOGIC_BLOCKS], ['Results', OUTPUT_BLOCKS]] as [caption, ids] (caption)}
+          <div class="palette-group" role="group" aria-label={String(caption)}>
+            <span class="palette-caption">{caption}</span>
+            {#each ids as id (id)}
+              <button class="palette-item" onclick={() => addBlock(id, 'logic')}><Icon name={logicIcon(id)} size={13} /><span>{logicName(id)}</span></button>
+            {/each}
+          </div>
+        {/each}
         <div class="palette-group" role="group" aria-label="Tools">
           <span class="palette-caption">Tools{selected ? ` · after ${selected.id === START ? 'Start' : selected.type === 'logic' ? logicName(selected.data.toolId) : selectedTool?.name ?? ''}` : ''}</span>
           {#each palette as { tool, fits } (tool.id)}
@@ -628,6 +648,32 @@
             <input id="wait-seconds" type="number" min="0" max="86400" value={Number(selected.data.options.seconds ?? 0)} oninput={(event) => setOption(selected.id, 'seconds', Math.min(86400, Math.max(0, Number((event.currentTarget as HTMLInputElement).value) || 0)))} />
           {:else if selected.data.toolId === LOGIC.merge}
             <p class="hint">Wire two or more blocks into Merge; it passes on whichever result arrives. Use it to join the Yes and No sides of an If.</p>
+          {:else if selected.data.toolId === LOGIC.move}
+            <p class="hint">Moves the file into a folder: it is no longer where it was. When the flow starts from a folder, that's the file that landed there.</p>
+            <button class="quiet-button wide" onclick={() => void pickSaveFolder(selected.id)}><Icon name="folder" size={14} /><span>{String(selected.data.options.folder || 'Choose a folder')}</span></button>
+            <label for="move-pattern">New name (optional)</label>
+            <input id="move-pattern" value={String(selected.data.options.pattern ?? '')} placeholder={'{date} {name}'} oninput={(event) => setOption(selected.id, 'pattern', (event.currentTarget as HTMLInputElement).value)} />
+            <small>{'{name}'}, {'{date}'}, {'{time}'}; the extension stays. Empty keeps the name.</small>
+            <label class="check"><input type="checkbox" checked={selected.data.options.ifExists === 'replace'} onchange={(event) => setOption(selected.id, 'ifExists', (event.currentTarget as HTMLInputElement).checked ? 'replace' : 'rename')} />Replace a file with the same name</label>
+          {:else if selected.data.toolId === LOGIC.rename}
+            <p class="hint">Renames the file where it is. A name that is taken gets (2), (3)…</p>
+            <label for="rename-pattern">New name</label>
+            <input id="rename-pattern" value={String(selected.data.options.pattern ?? '')} placeholder={'{date} {name}'} oninput={(event) => setOption(selected.id, 'pattern', (event.currentTarget as HTMLInputElement).value)} />
+            <small>{'{name}'} the old name, {'{date}'}, {'{time}'}; the extension stays.</small>
+          {:else if selected.data.toolId === LOGIC.append}
+            <p class="hint">Adds one line to the end of a text or CSV file each time the flow runs, then passes its input on.</p>
+            <button class="quiet-button wide" onclick={() => void pickAppendFile(selected.id)}><Icon name="file" size={14} /><span>{String(selected.data.options.file || 'Choose a file')}</span></button>
+            <label for="append-line">Line</label>
+            <input id="append-line" value={String(selected.data.options.line ?? '')} oninput={(event) => setOption(selected.id, 'line', (event.currentTarget as HTMLInputElement).value)} />
+            <small>{'{text}'} the text or file name, {'{name}'}, {'{date}'}, {'{time}'}.</small>
+          {:else if selected.data.toolId === LOGIC.notify}
+            <label for="notify-title">Title</label>
+            <input id="notify-title" value={String(selected.data.options.title ?? '')} oninput={(event) => setOption(selected.id, 'title', (event.currentTarget as HTMLInputElement).value)} />
+            <label for="notify-message">Message</label>
+            <input id="notify-message" value={String(selected.data.options.message ?? '')} oninput={(event) => setOption(selected.id, 'message', (event.currentTarget as HTMLInputElement).value)} />
+            <small>{'{text}'} the text or file name, {'{name}'}, {'{date}'}, {'{time}'}.</small>
+          {:else if selected.data.toolId === LOGIC.open}
+            <p class="hint">Opens the file, or a web link, in its usual app. Then passes it on.</p>
           {:else if selected.data.toolId === LOGIC.save}
             <p class="hint">Copies its input into a folder (text as a .txt file) and passes the copy on. A name that is taken gets (2), (3)…</p>
             <button class="quiet-button wide" onclick={() => void pickSaveFolder(selected.id)}><Icon name="folder" size={14} /><span>{String(selected.data.options.folder || 'Choose a folder')}</span></button>
@@ -660,7 +706,7 @@
       {#if running}<button class="quiet-button" onclick={() => void cancelResultLinkAction(requestId)}>Stop</button>{/if}
     </div>
     {#if problems.length}<ul class="problems" aria-label="Still to do">{#each problems as problem (problem)}<li>{problem}</li>{/each}</ul>
-    {:else if keepsNothing}<p class="hint warn">This flow runs by itself but keeps nothing: add Save to folder at the end so its results stay.</p>{/if}
+    {:else if keepsNothing}<p class="hint warn">This flow runs by itself but keeps nothing: add a Results block (Save to folder, Move, Add to a file, Notify…) at the end.</p>{/if}
     {#if error}<div class="field-error" role="alert">{error}</div>{/if}
     {#if message}<div class="pipeline-message" role="status">{message}</div>{/if}
     {#each runOutputs as { node, outputs } (node)}

@@ -137,7 +137,8 @@ fn run_inner(
         // One creation_flags call sets them all: keep no-console in it, or every provider (FFmpeg, qpdf,
         // Tesseract…) flashes a console window.
         command.creation_flags(
-            windows_sys::Win32::System::Threading::CREATE_SUSPENDED | arcade_link::process::CREATE_NO_WINDOW,
+            windows_sys::Win32::System::Threading::CREATE_SUSPENDED
+                | arcade_link::process::CREATE_NO_WINDOW,
         );
     }
     #[cfg(windows)]

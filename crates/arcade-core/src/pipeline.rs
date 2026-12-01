@@ -199,8 +199,16 @@ impl Pipeline {
             if node.tool_id == LOGIC_IF && node.link.is_none() {
                 Test::of(node)?;
             }
-            if node.tool_id == LOGIC_SAVE && node.link.is_none() {
-                save_folder(node)?;
+            if node.link.is_none() {
+                match node.tool_id.as_str() {
+                    LOGIC_SAVE | LOGIC_MOVE => {
+                        save_folder(node)?;
+                    }
+                    LOGIC_APPEND => {
+                        append_file(node)?;
+                    }
+                    _ => {}
+                }
             }
             let required_inputs = description.required_inputs;
             if node.inputs.len() < required_inputs {
@@ -387,10 +395,19 @@ impl Pipeline {
         self.confirm_effects(runtime)?;
         let mut workspace =
             Workspace::new(runtime).map_err(|e| PipelineError::StageFailed(self.id.clone(), e))?;
+        // Blocks work on copies of the flow's input files. Rename and Move act on the file the copy came from.
+        let mut originals: HashMap<PathBuf, PathBuf> = HashMap::new();
         let mut external = external
             .into_iter()
-            .map(|v| workspace.keep(v, cancelled, false).map(Some))
-            .collect::<Result<Vec<_>, _>>()
+            .map(|v| {
+                let original = file_path(runtime, &v);
+                let kept = workspace.keep(v, cancelled, false)?;
+                if let (Some(original), Some(copy)) = (original, file_path(runtime, &kept)) {
+                    originals.insert(copy, original);
+                }
+                Ok(Some(kept))
+            })
+            .collect::<Result<Vec<_>, String>>()
             .map_err(|e| PipelineError::StageFailed(self.id.clone(), e))?;
         // Uses left of each value (`None` = external input). A value is moved
         // to its last consumer instead of cloned, so a long text chain holds
@@ -488,6 +505,16 @@ impl Pipeline {
                         vec![Some(value)]
                     }
                     LOGIC_SAVE => vec![Some(save(runtime, node, &value)?)],
+                    LOGIC_RENAME => vec![Some(rename(runtime, node, &value, &originals)?)],
+                    LOGIC_MOVE => vec![Some(move_to(runtime, node, &value, &originals)?)],
+                    LOGIC_APPEND => {
+                        append(runtime, node, &value)?;
+                        vec![Some(value)]
+                    }
+                    LOGIC_NOTIFY | LOGIC_OPEN => {
+                        act(runtime, node, &value)?;
+                        vec![Some(value)]
+                    }
                     _ => vec![Some(value)],
                 };
                 results.insert(node.id.clone(), outputs);
@@ -1036,13 +1063,41 @@ pub(crate) fn pipeline_manifest(
 /// `flow.save` after copying it into `folder` (text as a `.txt` file); it then passes on the saved copy.
 pub const LOGIC_IF: &str = "flow.if";
 pub const LOGIC_SAVE: &str = "flow.save";
+/// Renames the file it gets where it is (`pattern`, such as `{date} {name}`), keeping its extension.
+pub const LOGIC_RENAME: &str = "flow.rename";
+/// Moves the file it gets into `folder`: the file is no longer where it was.
+pub const LOGIC_MOVE: &str = "flow.move";
+/// Adds a line (`line`, such as `{date} {time}\t{text}`) to the end of a text or CSV `file`.
+pub const LOGIC_APPEND: &str = "flow.append";
+/// Shows a notification (`title`, `message`) through the host.
+pub const LOGIC_NOTIFY: &str = "flow.notify";
+/// Opens the file or link it gets in its usual app, through the host.
+pub const LOGIC_OPEN: &str = "flow.open";
+
+/// What a flow asks the host to do (see [`crate::Arcade::set_flow_actions`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlowAction {
+    Notify { title: String, message: String },
+    Open { target: String },
+}
 pub const LOGIC_WAIT: &str = "flow.wait";
 pub const LOGIC_MERGE: &str = "flow.merge";
 /// A Wait block waits at most a day.
 pub const MAX_WAIT_SECONDS: u64 = 24 * 60 * 60;
 
 pub fn is_logic(tool_id: &str) -> bool {
-    matches!(tool_id, LOGIC_IF | LOGIC_WAIT | LOGIC_MERGE | LOGIC_SAVE)
+    matches!(
+        tool_id,
+        LOGIC_IF
+            | LOGIC_WAIT
+            | LOGIC_MERGE
+            | LOGIC_SAVE
+            | LOGIC_RENAME
+            | LOGIC_MOVE
+            | LOGIC_APPEND
+            | LOGIC_NOTIFY
+            | LOGIC_OPEN
+    )
 }
 
 fn logic_info(tool_id: &str) -> StageInfo {
@@ -1061,9 +1116,321 @@ fn save_folder(node: &PipelineNode) -> Result<PathBuf, PipelineError> {
         .and_then(Value::as_str)
         .map(PathBuf::from)
         .filter(|folder| folder.is_absolute())
-        .ok_or_else(|| {
-            PipelineError::StageFailed(node.id.clone(), "the Save block needs a folder".into())
+        .ok_or_else(|| PipelineError::StageFailed(node.id.clone(), "choose a folder".into()))
+}
+
+fn append_file(node: &PipelineNode) -> Result<PathBuf, PipelineError> {
+    node.options
+        .get("file")
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .filter(|file| file.is_absolute() && file.file_name().is_some())
+        .ok_or_else(|| PipelineError::StageFailed(node.id.clone(), "choose a file".into()))
+}
+
+/// What a block's templates can say about the value it got.
+struct Facts {
+    /// The file name without its extension, or the first line of text.
+    name: String,
+    /// The extension without its dot ("" for text).
+    ext: String,
+    /// The text itself, or the file name.
+    text: String,
+    path: Option<PathBuf>,
+}
+
+impl Facts {
+    fn of(runtime: &Arcade, value: &ToolValue) -> Self {
+        use arcade_contract::ValueKind;
+        if matches!(value.kind, ValueKind::File | ValueKind::Artifact) {
+            let path = runtime.grants().resolve(&value.value).ok();
+            let name_of = |f: fn(&Path) -> Option<&std::ffi::OsStr>| {
+                path.as_deref()
+                    .and_then(f)
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            };
+            let file = without_copy_prefix(&name_of(Path::file_name)).to_owned();
+            let (stem, ext) = match file.rsplit_once('.') {
+                Some((stem, ext)) if !stem.is_empty() => (stem.to_owned(), ext.to_owned()),
+                _ => (file.clone(), String::new()),
+            };
+            Facts {
+                name: stem,
+                ext,
+                text: file,
+                path,
+            }
+        } else {
+            Facts {
+                name: value
+                    .value
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(80)
+                    .collect(),
+                ext: String::new(),
+                text: value.value.clone(),
+                path: None,
+            }
+        }
+    }
+
+    /// `{name}`, `{ext}`, `{text}`, `{date}` (2026-12-01), `{time}` (21-05-09 in names, 21:05:09 elsewhere).
+    fn fill(&self, template: &str, in_name: bool) -> String {
+        let now = chrono::Local::now();
+        template
+            .replace("{name}", &self.name)
+            .replace("{ext}", &self.ext)
+            .replace("{text}", &self.text)
+            .replace("{date}", &now.format("%Y-%m-%d").to_string())
+            .replace(
+                "{time}",
+                &now.format(if in_name { "%H-%M-%S" } else { "%H:%M:%S" })
+                    .to_string(),
+            )
+    }
+}
+
+/// A file name from a pattern: no folders, no characters Windows refuses, and the extension kept.
+fn file_name_from(pattern: &str, facts: &Facts) -> String {
+    let filled = facts.fill(pattern, true);
+    let mut name: String = filled
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '-'
+            } else {
+                c
+            }
         })
+        .collect();
+    name = name.trim().trim_end_matches('.').to_owned();
+    if name.is_empty() {
+        name = if facts.name.is_empty() {
+            "file".into()
+        } else {
+            facts.name.clone()
+        };
+    }
+    let name: String = name.chars().take(200).collect();
+    if facts.ext.is_empty()
+        || name
+            .to_lowercase()
+            .ends_with(&format!(".{}", facts.ext.to_lowercase()))
+    {
+        name
+    } else {
+        format!("{name}.{}", facts.ext)
+    }
+}
+
+/// The file a block acts on: for a copy of the flow's input, the user's file it came from.
+fn file_input(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+    originals: &HashMap<PathBuf, PathBuf>,
+) -> Result<(Facts, PathBuf), PipelineError> {
+    let facts = Facts::of(runtime, value);
+    let path = facts.path.clone().ok_or_else(|| {
+        PipelineError::StageFailed(node.id.clone(), "this block takes a file".into())
+    })?;
+    Ok((facts, originals.get(&path).cloned().unwrap_or(path)))
+}
+
+fn file_path(runtime: &Arcade, value: &ToolValue) -> Option<PathBuf> {
+    use arcade_contract::ValueKind;
+    match value.kind {
+        ValueKind::Artifact => runtime.grants().resolve(&value.value).ok(),
+        ValueKind::File => std::fs::canonicalize(&value.value).ok(),
+        _ => None,
+    }
+}
+
+/// A pipeline's working copies are named `<uuid>-<name>`; blocks show and save the name alone.
+fn without_copy_prefix(name: &str) -> &str {
+    let bytes = name.as_bytes();
+    let uuid = bytes.len() > 37
+        && bytes[36] == b'-'
+        && bytes[..36].iter().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                *b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        });
+    if uuid { &name[37..] } else { name }
+}
+
+fn granted(runtime: &Arcade, node: &PipelineNode, path: &Path) -> Result<ToolValue, PipelineError> {
+    runtime
+        .grants()
+        .grant(path)
+        .map(|file| file.as_tool_value())
+        .map_err(|e| PipelineError::StageFailed(node.id.clone(), e.to_string()))
+}
+
+/// Moves `from` to `to`, copying when they are on different drives.
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
+}
+
+/// The Rename block: renames the file where it is and passes it on.
+fn rename(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+    originals: &HashMap<PathBuf, PathBuf>,
+) -> Result<ToolValue, PipelineError> {
+    let (facts, path) = file_input(runtime, node, value, originals)?;
+    let pattern = node
+        .options
+        .get("pattern")
+        .and_then(Value::as_str)
+        .unwrap_or("{name}");
+    let name = file_name_from(pattern, &facts);
+    let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    if path
+        .file_name()
+        .is_some_and(|current| current.to_string_lossy() == name)
+    {
+        return granted(runtime, node, &path);
+    }
+    let destination = free_name(&folder, &name);
+    std::fs::rename(&path, &destination).map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot rename {}: {e}", path.display()),
+        )
+    })?;
+    granted(runtime, node, &destination)
+}
+
+/// The Move block: moves the file into its folder (optionally renamed) and passes it on.
+fn move_to(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+    originals: &HashMap<PathBuf, PathBuf>,
+) -> Result<ToolValue, PipelineError> {
+    let (facts, path) = file_input(runtime, node, value, originals)?;
+    let folder = save_folder(node)?;
+    std::fs::create_dir_all(&folder).map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot open {}: {e}", folder.display()),
+        )
+    })?;
+    let name = match node.options.get("pattern").and_then(Value::as_str) {
+        Some(pattern) if !pattern.trim().is_empty() => file_name_from(pattern, &facts),
+        _ => facts.text.clone(),
+    };
+    let replace = node.options.get("ifExists").and_then(Value::as_str) == Some("replace");
+    let destination = if replace {
+        folder.join(&name)
+    } else {
+        free_name(&folder, &name)
+    };
+    if destination == path {
+        return granted(runtime, node, &path);
+    }
+    move_file(&path, &destination).map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot move {}: {e}", path.display()),
+        )
+    })?;
+    granted(runtime, node, &destination)
+}
+
+/// The Add to a file block: one line at the end of its file (made if missing).
+fn append(runtime: &Arcade, node: &PipelineNode, value: &ToolValue) -> Result<(), PipelineError> {
+    use std::io::Write;
+    let file = append_file(node)?;
+    let template = node
+        .options
+        .get("line")
+        .and_then(Value::as_str)
+        .unwrap_or("{date} {time}\t{text}");
+    let facts = Facts::of(runtime, value);
+    // One line per run: line breaks in the text become spaces.
+    let line = facts.fill(template, false).replace(['\r', '\n'], " ");
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut handle = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+        .and_then(|mut handle| {
+            // Start on a new line if the file doesn't end with one.
+            let len = handle.metadata()?.len();
+            if len > 0 {
+                use std::io::{Read, Seek, SeekFrom};
+                let mut reader = std::fs::File::open(&file)?;
+                reader.seek(SeekFrom::Start(len - 1))?;
+                let mut last = [0u8; 1];
+                reader.read_exact(&mut last)?;
+                if last[0] != b'\n' {
+                    handle.write_all(b"\n")?;
+                }
+            }
+            Ok(handle)
+        })
+        .map_err(|e| {
+            PipelineError::StageFailed(
+                node.id.clone(),
+                format!("cannot write {}: {e}", file.display()),
+            )
+        })?;
+    writeln!(handle, "{line}").map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot write {}: {e}", file.display()),
+        )
+    })
+}
+
+/// The Notify and Open blocks, done by the host.
+fn act(runtime: &Arcade, node: &PipelineNode, value: &ToolValue) -> Result<(), PipelineError> {
+    let Some(host) = runtime.flow_actions.get() else {
+        return Ok(());
+    };
+    let facts = Facts::of(runtime, value);
+    let action = if node.tool_id == LOGIC_NOTIFY {
+        let option = |key: &str, fallback: &str| {
+            facts.fill(
+                node.options
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or(fallback),
+                false,
+            )
+        };
+        let mut message = option("message", "{text}");
+        if message.chars().count() > 300 {
+            message = message.chars().take(299).collect::<String>() + "…";
+        }
+        FlowAction::Notify {
+            title: option("title", "Arcade Box"),
+            message,
+        }
+    } else {
+        FlowAction::Open {
+            target: facts
+                .path
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| value.value.trim().to_owned()),
+        }
+    };
+    host(action).map_err(|message| PipelineError::StageFailed(node.id.clone(), message))
 }
 
 /// `name.ext`, or `name (2).ext` and so on when that is taken.
@@ -1108,7 +1475,7 @@ fn save(
             .map_err(|e| failed(e.to_string()))?;
         let name = source
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
+            .map(|n| without_copy_prefix(&n.to_string_lossy()).to_owned())
             .unwrap_or_else(|| "result".into());
         let destination = target(&name);
         if destination != source {
@@ -1884,5 +2251,117 @@ mod tests {
         let mut nowhere = pipeline.clone();
         nowhere.nodes[0].options = serde_json::json!({ "folder": "relative" });
         assert!(nowhere.validate(&runtime).is_err());
+    }
+
+    #[test]
+    fn file_blocks_rename_move_log_and_notify() {
+        let runtime = Arcade::in_memory().unwrap();
+        let notes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = notes.clone();
+        runtime.set_flow_actions(move |action| {
+            seen.lock().unwrap().push(action);
+            Ok(())
+        });
+        let inbox = tempfile::tempdir().unwrap();
+        let sorted = tempfile::tempdir().unwrap();
+        let log = inbox.path().join("logs").join("moved.csv");
+        let file = inbox.path().join("Scan 3.pdf");
+        std::fs::write(&file, b"%PDF-1.7").unwrap();
+        let node = |id: &str, tool: &str, from: Option<&str>, options| PipelineNode {
+            id: id.into(),
+            link: None,
+            tool_id: tool.into(),
+            inputs: vec![match from {
+                Some(node_id) => InputSource::Node {
+                    node_id: node_id.into(),
+                    output_index: 0,
+                },
+                None => InputSource::External { index: 0 },
+            }],
+            options,
+        };
+        let pipeline = Pipeline {
+            id: "tidy".into(),
+            name: "Tidy".into(),
+            version: 1,
+            nodes: vec![
+                node(
+                    "rename",
+                    LOGIC_RENAME,
+                    None,
+                    serde_json::json!({ "pattern": "invoice {name}" }),
+                ),
+                node(
+                    "move",
+                    LOGIC_MOVE,
+                    Some("rename"),
+                    serde_json::json!({ "folder": sorted.path() }),
+                ),
+                node(
+                    "log",
+                    LOGIC_APPEND,
+                    Some("move"),
+                    serde_json::json!({ "file": log, "line": "{name},{ext}" }),
+                ),
+                node(
+                    "tell",
+                    LOGIC_NOTIFY,
+                    Some("log"),
+                    serde_json::json!({ "title": "Filed", "message": "{text}" }),
+                ),
+            ],
+            output_nodes: vec!["tell".into()],
+        };
+        let start = runtime.grants().grant(&file).unwrap().as_tool_value();
+        let out = pipeline
+            .run(&runtime, vec![start], &AtomicBool::new(false))
+            .unwrap();
+        let moved = sorted.path().join("invoice Scan 3.pdf");
+        assert!(
+            moved.exists(),
+            "{:?}",
+            std::fs::read_dir(sorted.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect::<Vec<_>>()
+        );
+        assert!(!file.exists());
+        // The flow's result is published as a copy of the moved file.
+        let published = runtime.grants().resolve(&out["tell"][0].value).unwrap();
+        assert!(published.ends_with("invoice Scan 3.pdf"), "{published:?}");
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            "invoice Scan 3,pdf\n"
+        );
+        assert_eq!(
+            *notes.lock().unwrap(),
+            vec![FlowAction::Notify {
+                title: "Filed".into(),
+                message: "invoice Scan 3.pdf".into()
+            }]
+        );
+        let mut text = pipeline.clone();
+        text.nodes.truncate(1);
+        text.output_nodes = vec!["rename".into()];
+        assert!(
+            text.run(
+                &runtime,
+                vec![ToolValue::text("hi", "text/plain")],
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
+        assert_eq!(
+            file_name_from(
+                "a/b:{name}?",
+                &Facts {
+                    name: "x".into(),
+                    ext: "png".into(),
+                    text: String::new(),
+                    path: None
+                }
+            ),
+            "a-b-x-.png"
+        );
     }
 }

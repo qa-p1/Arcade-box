@@ -178,6 +178,7 @@ pub fn run(args: Vec<String>) {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 memory::trim_while_open(webview.app_handle());
@@ -239,6 +240,8 @@ pub fn run(args: Vec<String>) {
 
             let runtime = Arc::new(Arcade::open(&db_dir.join("arcade.sqlite3"))?);
             let confirmation_app = app.handle().clone();
+            let actions_app = app.handle().clone();
+            runtime.set_flow_actions(move |action| flows::act(&actions_app, action));
             runtime.set_pipeline_confirmation(move |pipeline, effects| {
                 confirm_pipeline_effects(
                     &confirmation_app,
@@ -389,6 +392,7 @@ pub fn run(args: Vec<String>) {
             flows::list_flows,
             flows::set_flow_settings,
             flows::choose_flow_folder,
+            flows::choose_flow_file,
             commands::pipelines::run_pipeline,
             commands::engines::list_providers,
             commands::tools::get_history,
