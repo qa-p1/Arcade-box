@@ -55,6 +55,9 @@ pub struct StageInfo {
 
 impl PipelineNode {
     pub fn describe(&self, runtime: &Arcade) -> Result<StageInfo, PipelineError> {
+        if is_logic(&self.tool_id) && self.link.is_none() {
+            return Ok(logic_info(&self.tool_id));
+        }
         if let Some(link) = &self.link {
             if !self.tool_id.is_empty() || link.app == arcade_link::ids::BOX || link.version == 0 {
                 return Err(PipelineError::StageFailed(
@@ -192,6 +195,9 @@ impl Pipeline {
                 return Err(PipelineError::DuplicateStage(node.id.clone()));
             }
             let description = node.describe(runtime)?;
+            if node.tool_id == LOGIC_IF && node.link.is_none() {
+                Test::of(node)?;
+            }
             let required_inputs = description.required_inputs;
             if node.inputs.len() < required_inputs {
                 return Err(if required_inputs == 1 {
@@ -247,15 +253,20 @@ impl Pipeline {
                     let source = by_id
                         .get(node_id.as_str())
                         .ok_or_else(|| PipelineError::UnknownStage(node_id.clone()))?;
-                    let from = source.describe(runtime)?;
+                    // A logic block takes anything and passes on the type of what feeds it; a value that comes
+                    // from the flow's own input is only known when it runs.
+                    let Some(output_type) =
+                        resolved_output(source, *output_index, &by_id, runtime)?
+                    else {
+                        continue;
+                    };
+                    if is_logic(&node.tool_id) && node.link.is_none() {
+                        continue;
+                    }
                     let to = node.describe(runtime)?;
-                    let output_type = from
-                        .outputs
-                        .get(*output_index)
-                        .ok_or_else(|| PipelineError::MissingOutput(source.id.clone()))?;
                     if !to.inputs.iter().any(|input_type| {
                         connection_compatible(
-                            output_type,
+                            &output_type,
                             input_type,
                             source.link.is_some() || node.link.is_some(),
                         )
@@ -263,7 +274,7 @@ impl Pipeline {
                         return Err(PipelineError::TypeMismatch {
                             from: source.id.clone(),
                             to: node.id.clone(),
-                            output_type: output_type.clone(),
+                            output_type,
                             input_types: to.inputs.clone(),
                         });
                     }
@@ -332,9 +343,11 @@ impl Pipeline {
                     let input = external
                         .get(*index)
                         .ok_or(PipelineError::MissingExternal(*index))?;
-                    if !info.inputs.iter().any(|accepted| {
-                        connection_compatible(&input.mime, accepted, node.link.is_some())
-                    }) {
+                    if !(is_logic(&node.tool_id) && node.link.is_none())
+                        && !info.inputs.iter().any(|accepted| {
+                            connection_compatible(&input.mime, accepted, node.link.is_some())
+                        })
+                    {
                         return Err(PipelineError::TypeMismatch {
                             from: "external input".into(),
                             to: node.id.clone(),
@@ -344,12 +357,12 @@ impl Pipeline {
                     }
                 }
             }
-            if node.link.is_none() {
+            if node.link.is_none() && !is_logic(&node.tool_id) {
                 let tool = runtime
                     .list_tools()
                     .into_iter()
                     .find(|t| t.id == node.tool_id)
-                    .unwrap();
+                    .ok_or_else(|| PipelineError::UnknownTool(node.tool_id.clone()))?;
                 if tool.status != arcade_contract::ImplementationStatus::Implemented {
                     return Err(PipelineError::StageFailed(
                         node.id.clone(),
@@ -392,13 +405,36 @@ impl Pipeline {
         let kept: HashSet<&str> = self.output_nodes.iter().map(String::as_str).collect();
         let mut take = |key, slot: &mut Option<ToolValue>| take_use(&mut uses, &kept, key, slot);
         let mut results: HashMap<String, Vec<Option<ToolValue>>> = HashMap::new();
+        // Outputs on a branch that was not taken. A block fed by one is skipped (a Merge only when all its inputs
+        // are), and so are the blocks after it.
+        let mut skipped: HashSet<(String, usize)> = HashSet::new();
         for node in order {
             if cancelled.load(Ordering::Relaxed) {
                 return Err(PipelineError::Cancelled);
             }
-            let inputs = node
-                .inputs
-                .iter()
+            let logic = node.link.is_none() && is_logic(&node.tool_id);
+            let is_skipped = |source: &InputSource| match source {
+                InputSource::Node {
+                    node_id,
+                    output_index,
+                } => skipped.contains(&(node_id.clone(), *output_index)),
+                InputSource::External { .. } => false,
+            };
+            let merge = logic && node.tool_id == LOGIC_MERGE;
+            let skip = if merge {
+                !node.inputs.is_empty() && node.inputs.iter().all(is_skipped)
+            } else {
+                node.inputs.iter().any(is_skipped)
+            };
+            if skip {
+                for index in 0..node.describe(runtime)?.outputs.len().max(1) {
+                    skipped.insert((node.id.clone(), index));
+                }
+                continue;
+            }
+            let live: Vec<&InputSource> = node.inputs.iter().filter(|s| !is_skipped(s)).collect();
+            let inputs = live
+                .into_iter()
                 .map(|source| match source {
                     InputSource::External { index } => external
                         .get_mut(*index)
@@ -414,6 +450,43 @@ impl Pipeline {
                         .ok_or_else(|| PipelineError::MissingOutput(node_id.clone())),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            if logic {
+                let value = inputs
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| PipelineError::MissingInputs(node.id.clone()))?;
+                let outputs = match node.tool_id.as_str() {
+                    LOGIC_IF => {
+                        let holds = Test::of(node)?.holds(&Subject::of(runtime, &value));
+                        skipped.insert((node.id.clone(), usize::from(holds)));
+                        if holds {
+                            vec![Some(value), None]
+                        } else {
+                            vec![None, Some(value)]
+                        }
+                    }
+                    LOGIC_WAIT => {
+                        let seconds = node
+                            .options
+                            .get("seconds")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0)
+                            .min(MAX_WAIT_SECONDS);
+                        let until =
+                            std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+                        while std::time::Instant::now() < until {
+                            if cancelled.load(Ordering::Relaxed) {
+                                return Err(PipelineError::Cancelled);
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                        vec![Some(value)]
+                    }
+                    _ => vec![Some(value)],
+                };
+                results.insert(node.id.clone(), outputs);
+                continue;
+            }
             let outputs = if let Some(link) = &node.link {
                 let mut request =
                     arcade_link::InvokeRequest::new(&link.action, arcade_link::ids::BOX)
@@ -516,12 +589,12 @@ impl Pipeline {
         let publishing = (|| -> Result<(), String> {
             for id in &self.output_nodes {
                 let mut values = Vec::new();
-                for value in results
-                    .get(id)
-                    .ok_or("missing final stage")?
-                    .iter()
-                    .flatten()
-                {
+                let Some(slots) = results.get(id) else {
+                    // A final block on a branch that was not taken.
+                    published.insert(id.clone(), values);
+                    continue;
+                };
+                for value in slots.iter().flatten() {
                     if value.kind == arcade_contract::ValueKind::Artifact {
                         let path = runtime
                             .grants()
@@ -949,6 +1022,210 @@ pub(crate) fn pipeline_manifest(
         presets: Vec::new(),
         link: None,
     }
+}
+
+/// The logic blocks of a flow. They are reserved tool ids (no tool has them) with their settings in the node's
+/// options, so a pipeline with them keeps the same format. Each passes its input on: `flow.if` to output 0 when its
+/// test holds and to output 1 otherwise, `flow.wait` after `seconds`, `flow.merge` the first input that arrived.
+pub const LOGIC_IF: &str = "flow.if";
+pub const LOGIC_WAIT: &str = "flow.wait";
+pub const LOGIC_MERGE: &str = "flow.merge";
+/// A Wait block waits at most a day.
+pub const MAX_WAIT_SECONDS: u64 = 24 * 60 * 60;
+
+pub fn is_logic(tool_id: &str) -> bool {
+    matches!(tool_id, LOGIC_IF | LOGIC_WAIT | LOGIC_MERGE)
+}
+
+fn logic_info(tool_id: &str) -> StageInfo {
+    StageInfo {
+        inputs: vec![],
+        outputs: vec!["*".into(); if tool_id == LOGIC_IF { 2 } else { 1 }],
+        effects: vec![],
+        interactive: false,
+        required_inputs: 1,
+    }
+}
+
+/// The type a block's output carries: a tool's declared output, or for a logic block the type of what feeds it
+/// (`None` when that is the flow's own input, known only at run time).
+fn resolved_output(
+    node: &PipelineNode,
+    index: usize,
+    by_id: &HashMap<&str, &PipelineNode>,
+    runtime: &Arcade,
+) -> Result<Option<String>, PipelineError> {
+    if node.link.is_none() && is_logic(&node.tool_id) {
+        if index >= logic_info(&node.tool_id).outputs.len() {
+            return Err(PipelineError::MissingOutput(node.id.clone()));
+        }
+        return match node.inputs.first() {
+            Some(InputSource::Node {
+                node_id,
+                output_index,
+            }) => {
+                let source = by_id
+                    .get(node_id.as_str())
+                    .ok_or_else(|| PipelineError::UnknownStage(node_id.clone()))?;
+                resolved_output(source, *output_index, by_id, runtime)
+            }
+            _ => Ok(None),
+        };
+    }
+    node.describe(runtime)?
+        .outputs
+        .get(index)
+        .cloned()
+        .map(Some)
+        .ok_or_else(|| PipelineError::MissingOutput(node.id.clone()))
+}
+
+/// What an If block looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestField {
+    /// The file name, with its extension.
+    Name,
+    /// The extension, without the dot.
+    Extension,
+    /// The MIME type, such as `image/png`.
+    Type,
+    /// The file size, or the text length, in bytes.
+    Size,
+    /// The text itself (a file has none).
+    Text,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestOp {
+    Is,
+    IsNot,
+    Contains,
+    StartsWith,
+    EndsWith,
+    Greater,
+    Less,
+}
+
+/// An If block's test, such as `{"field": "size", "op": "greater", "value": "5 MB"}`. Text comparisons ignore case;
+/// sizes take B, KB, MB or GB (1 KB = 1024 bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Test {
+    pub field: TestField,
+    pub op: TestOp,
+    #[serde(default)]
+    pub value: String,
+}
+
+/// What a test is checked against.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Subject {
+    pub name: String,
+    pub extension: String,
+    pub mime: String,
+    pub size: u64,
+    pub text: String,
+}
+
+impl Subject {
+    fn of(runtime: &Arcade, value: &ToolValue) -> Self {
+        use arcade_contract::ValueKind;
+        let mut subject = Subject {
+            mime: value.mime.clone(),
+            ..Default::default()
+        };
+        if matches!(value.kind, ValueKind::File | ValueKind::Artifact) {
+            if let Ok(path) = runtime.grants().resolve(&value.value) {
+                subject.name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                subject.extension = path
+                    .extension()
+                    .map(|e| e.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                subject.size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            }
+        } else {
+            subject.size = value.value.len() as u64;
+            subject.text = value.value.clone();
+        }
+        subject
+    }
+}
+
+impl Test {
+    fn of(node: &PipelineNode) -> Result<Self, PipelineError> {
+        node.options
+            .get("test")
+            .cloned()
+            .and_then(|test| serde_json::from_value::<Test>(test).ok())
+            .ok_or_else(|| {
+                PipelineError::StageFailed(node.id.clone(), "the If block needs a test".into())
+            })
+    }
+
+    pub fn holds(&self, subject: &Subject) -> bool {
+        if self.field == TestField::Size {
+            let Some(limit) = parse_size(&self.value) else {
+                return false;
+            };
+            return match self.op {
+                TestOp::Is => subject.size == limit,
+                TestOp::IsNot => subject.size != limit,
+                TestOp::Greater => subject.size > limit,
+                TestOp::Less => subject.size < limit,
+                _ => false,
+            };
+        }
+        let have = match self.field {
+            TestField::Name => &subject.name,
+            TestField::Extension => &subject.extension,
+            TestField::Type => &subject.mime,
+            TestField::Text => &subject.text,
+            TestField::Size => unreachable!(),
+        }
+        .to_lowercase();
+        let want = self.value.trim().trim_start_matches('.').to_lowercase();
+        let want = if self.field == TestField::Extension {
+            want
+        } else {
+            self.value.to_lowercase()
+        };
+        match self.op {
+            TestOp::Is => have == want,
+            TestOp::IsNot => have != want,
+            TestOp::Contains => have.contains(&want),
+            TestOp::StartsWith => have.starts_with(&want),
+            TestOp::EndsWith => have.ends_with(&want),
+            TestOp::Greater | TestOp::Less => {
+                match (have.trim().parse::<f64>(), want.trim().parse::<f64>()) {
+                    (Ok(a), Ok(b)) if self.op == TestOp::Greater => a > b,
+                    (Ok(a), Ok(b)) => a < b,
+                    _ => false,
+                }
+            }
+        }
+    }
+}
+
+/// "5 MB", "500kb", "1.5 GB" or "2048" (bytes).
+pub fn parse_size(text: &str) -> Option<u64> {
+    let text = text.trim().to_lowercase();
+    let split = text
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(split);
+    let number: f64 = number.parse().ok()?;
+    let factor = match unit.trim() {
+        "" | "b" | "bytes" => 1.0,
+        "k" | "kb" | "kib" => 1024.0,
+        "m" | "mb" | "mib" => 1024.0 * 1024.0,
+        "g" | "gb" | "gib" => 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    (number >= 0.0).then(|| (number * factor) as u64)
 }
 
 #[cfg(test)]
@@ -1386,5 +1663,107 @@ mod tests {
         };
 
         assert!(pipeline.validate(&runtime).is_ok());
+    }
+
+    #[test]
+    fn if_tests_names_extensions_types_sizes_and_text() {
+        let file = Subject {
+            name: "Report Q3.PDF".into(),
+            extension: "PDF".into(),
+            mime: "application/pdf".into(),
+            size: 6 * 1024 * 1024,
+            text: String::new(),
+        };
+        let test = |field, op, value: &str| Test {
+            field,
+            op,
+            value: value.into(),
+        };
+        assert!(test(TestField::Extension, TestOp::Is, ".pdf").holds(&file));
+        assert!(test(TestField::Name, TestOp::Contains, "q3").holds(&file));
+        assert!(test(TestField::Type, TestOp::StartsWith, "application/").holds(&file));
+        assert!(test(TestField::Size, TestOp::Greater, "5 MB").holds(&file));
+        assert!(!test(TestField::Size, TestOp::Less, "5mb").holds(&file));
+        assert!(!test(TestField::Size, TestOp::Greater, "five").holds(&file));
+        assert_eq!(parse_size("1.5 KB"), Some(1536));
+        assert_eq!(parse_size("2048"), Some(2048));
+        assert_eq!(parse_size("3 parsecs"), None);
+    }
+
+    #[test]
+    fn an_if_block_sends_its_input_one_way_and_skips_the_other_branch() {
+        let runtime = Arcade::in_memory().unwrap();
+        let node = |id: &str, tool: &str, inputs: Vec<InputSource>, options| PipelineNode {
+            id: id.into(),
+            link: None,
+            tool_id: tool.into(),
+            inputs,
+            options,
+        };
+        let from = |id: &str, output_index| InputSource::Node {
+            node_id: id.into(),
+            output_index,
+        };
+        let pipeline = Pipeline {
+            id: "flow".into(),
+            name: "Flow".into(),
+            version: 1,
+            nodes: vec![
+                node(
+                    "check",
+                    LOGIC_IF,
+                    vec![InputSource::External { index: 0 }],
+                    serde_json::json!({"test":{"field":"text","op":"contains","value":"urgent"}}),
+                ),
+                node(
+                    "loud",
+                    "arcade.text.case",
+                    vec![from("check", 0)],
+                    serde_json::json!({"mode":"upper"}),
+                ),
+                node(
+                    "quiet",
+                    "arcade.text.case",
+                    vec![from("check", 1)],
+                    serde_json::json!({"mode":"lower"}),
+                ),
+                node(
+                    "either",
+                    LOGIC_MERGE,
+                    vec![from("loud", 0), from("quiet", 0)],
+                    serde_json::json!({}),
+                ),
+                node(
+                    "pause",
+                    LOGIC_WAIT,
+                    vec![from("either", 0)],
+                    serde_json::json!({"seconds":0}),
+                ),
+            ],
+            output_nodes: vec!["loud".into(), "quiet".into(), "pause".into()],
+        };
+        let run = |text: &str| {
+            pipeline
+                .run(
+                    &runtime,
+                    vec![ToolValue::text(text, "text/plain")],
+                    &AtomicBool::new(false),
+                )
+                .unwrap()
+        };
+        let urgent = run("Urgent: call back");
+        assert_eq!(urgent["loud"][0].value, "URGENT: CALL BACK");
+        assert!(urgent["quiet"].is_empty());
+        assert_eq!(urgent["pause"][0].value, "URGENT: CALL BACK");
+        let calm = run("Lunch at One");
+        assert!(calm["loud"].is_empty());
+        assert_eq!(calm["quiet"][0].value, "lunch at one");
+        assert_eq!(calm["pause"][0].value, "lunch at one");
+        let mut broken = pipeline.clone();
+        broken.nodes[0].options = serde_json::json!({});
+        assert!(matches!(
+            broken.validate(&runtime),
+            Err(PipelineError::StageFailed(id, _)) if id == "check"
+        ));
     }
 }
