@@ -1464,6 +1464,51 @@ mod tests {
         assert!(cards.iter().filter(|a| a.id.starts_with("box:")).count() > 80);
     }
 
+    /// Tools Box keeps to itself, and why.
+    const KEPT_IN_BOX: &[(&str, &str)] = &[
+        ("arcade.screen.screenshot", "owns a live screen picker"),
+        ("arcade.screen.recorder", "owns a live screen picker"),
+        ("arcade.screen.ocr", "owns a live screen picker"),
+        ("arcade.screen.qr", "owns a live screen picker"),
+        ("arcade.screen.color", "owns a live screen picker"),
+        ("arcade.screen.ruler", "owns a live screen picker"),
+        ("arcade.screen.pin", "owns a live screen picker"),
+        (
+            "arcade.system.clipboard-history",
+            "your private clipboard store, opted into in Box",
+        ),
+        (
+            "arcade.system.paste-plain",
+            "pastes into the app that was in front of Box",
+        ),
+    ];
+
+    #[test]
+    fn every_new_tool_reaches_other_apps_unless_listed_here() {
+        // Box builds its Link actions from its catalog when it starts, so a new tool appears in Find, Wheel, file
+        // menus and the browser extension without their releasing anything. A tool whose inputs other apps can't
+        // send is dropped quietly, so each one Box keeps to itself is named here: adding a tool fails this test
+        // until it is either offered or listed with its reason.
+        let catalog = crate::catalog::builtin_catalog().unwrap();
+        let offered: std::collections::BTreeSet<String> = cards()
+            .iter()
+            .filter_map(|a| a.id.strip_prefix("box:"))
+            .map(|id| id.split('#').next().unwrap().to_string())
+            .collect();
+        let kept: std::collections::BTreeSet<&str> = catalog
+            .tools
+            .iter()
+            .filter(|t| t.status == ImplementationStatus::Implemented && !offered.contains(&t.id))
+            .map(|t| t.id.as_str())
+            .collect();
+        let expected: std::collections::BTreeSet<&str> =
+            KEPT_IN_BOX.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            kept, expected,
+            "a tool other apps don't get must be listed in KEPT_IN_BOX with its reason (or made shareable)"
+        );
+    }
+
     #[test]
     fn media_link_tools_are_offered_on_browser_video_and_audio() {
         use arcade_link::manifest::surface;
