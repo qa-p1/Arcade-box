@@ -129,7 +129,7 @@ pub fn open_tools() -> Result<(), String> {
     let manifest = registry
         .get(arcade_link::ids::TOOLS)
         .ok_or("Arcade Tools isn't installed.")?;
-    let mut command = std::process::Command::new(&manifest.executable);
+    let mut command = arcade_link::process::command(&manifest.executable);
     arcade_link::childenv::sanitize(&mut command)
         .spawn()
         .map(|_| ())

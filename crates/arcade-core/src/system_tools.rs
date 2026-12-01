@@ -3,13 +3,13 @@
 
 use arcade_contract::{ResultStatus, ToolManifest, ToolRequest, ToolResult, ToolValue};
 use serde_json::{Value, json};
+#[cfg(target_os = "windows")]
+use std::path::PathBuf;
 use std::{
     collections::BTreeMap,
     env,
     sync::atomic::{AtomicBool, Ordering},
 };
-#[cfg(target_os = "windows")]
-use std::{path::PathBuf, process::Command};
 #[cfg(not(target_os = "windows"))]
 use sysinfo::Signal;
 use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -176,7 +176,7 @@ pub fn terminate_process(
     {
         let system_root = env::var_os("WINDIR").ok_or("Windows system directory is unavailable")?;
         let taskkill = PathBuf::from(system_root).join("System32/taskkill.exe");
-        let output = Command::new(taskkill)
+        let output = arcade_link::process::command(taskkill)
             .arg("/PID")
             .arg(pid.as_u32().to_string())
             .output()

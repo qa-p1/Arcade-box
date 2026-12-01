@@ -11,7 +11,7 @@
     { id: 'favorites', label: 'Favorites', icon: 'star' },
     { id: 'recent', label: 'Recent', icon: 'clock' },
     { id: 'jobs', label: 'Jobs', icon: 'play' },
-    { id: 'pipelines', label: 'Pipelines', icon: 'sparkle' },
+    { id: 'pipelines', label: 'Flows', icon: 'sparkle' },
     { id: 'plugins', label: 'Plugins', icon: 'shield' },
     { id: 'engines', label: 'Engines', icon: 'engine' },
     { id: 'settings', label: 'Settings', icon: 'settings' },
@@ -40,6 +40,7 @@
         class:active={onPage(page.id)}
         aria-current={onPage(page.id) ? 'page' : undefined}
         aria-label={counts[page.id] ? `${page.label}, ${counts[page.id]}` : page.label}
+        title={page.label}
         onclick={() => choose(page.id)}
       ><Icon name={page.icon} /><span class="label">{page.label}</span>{#if counts[page.id]}<span class="count" aria-hidden="true">{counts[page.id]}</span>{/if}</button>
     {/each}
@@ -74,4 +75,8 @@
   .category-list { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
   .sidebar-empty { padding: var(--sp-6) var(--sp-10); color: var(--muted); font-size: var(--fs-small); }
   .sidebar-foot { flex: none; margin-top: var(--sp-12); }
+  /* The icon rail: a line between pages and categories instead of the caption (still the list's label). */
+  @media (max-width: 760px) {
+    .nav-caption { height: 1px; margin: var(--sp-12) var(--sp-6); overflow: hidden; font-size: 0; line-height: 0; background: var(--line); }
+  }
 </style>

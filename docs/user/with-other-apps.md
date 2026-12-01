@@ -14,8 +14,8 @@ Enable **Connect with other Arcade apps** in Box’s Connected apps settings. Ea
 | Arcade Look | Preview supported files and results in Look instead of opening another app. |
 | Arcade Clipboard | Send supported text and files to your paired devices. |
 | Arcade Shelf | Add result files, folders, or text to Shelf as references. |
-| Arcade Wheel | Add Box tools, presets, or saved pipelines to Wheel. |
-| Arcade Find | Find can call Box tools and saved pipelines from its action list. Box does not provide a separate Find action in its own result menu. |
+| Arcade Wheel | Add Box tools, presets, or flows to Wheel. |
+| Arcade Find | Find can call Box tools and flows from its action list. Box does not provide a separate Find action in its own result menu. |
 
 Box also provides tool and pipeline actions to other connected apps. Calls that send data away from this computer, run commands, or use the network can require approval. Inspect the action preview before approving.
 

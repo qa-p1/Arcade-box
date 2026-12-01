@@ -81,7 +81,7 @@ pub(crate) fn prepare_recovery_tray<M: tauri::Manager<tauri::Wry>>(
         None::<&str>,
     )?;
     let dashboard = MenuItem::with_id(app, "open-dashboard", "Open dashboard", true, None::<&str>)?;
-    let pipelines = MenuItem::with_id(app, "open-pipelines", "Open pipelines", true, None::<&str>)?;
+    let pipelines = MenuItem::with_id(app, "open-pipelines", "Open flows", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let restart_item = MenuItem::with_id(app, "restart", "Restart Arcade Box", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Arcade Box", true, None::<&str>)?;
@@ -201,7 +201,7 @@ pub(crate) mod linux_tray {
             vec![
                 item("Show or hide Arcade Box", toggle),
                 item("Open dashboard", super::open_dashboard),
-                item("Open pipelines", super::open_pipelines),
+                item("Open flows", super::open_pipelines),
                 item("Settings", super::open_settings),
                 ksni::MenuItem::Separator,
                 item("Restart Arcade Box", super::restart),

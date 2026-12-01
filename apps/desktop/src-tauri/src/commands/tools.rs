@@ -2,7 +2,7 @@
 
 use crate::*;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_tools(runtime: tauri::State<'_, Arc<Arcade>>) -> Vec<ToolManifest> {
     runtime
         .list_tools()
@@ -16,7 +16,7 @@ pub(crate) fn desktop_tool_supported(tool: &ToolManifest) -> bool {
     !(cfg!(target_os = "macos") && tool.id == "arcade.system.window-pin")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn search_tools(
     query: String,
     runtime: tauri::State<'_, Arc<Arcade>>,
@@ -28,7 +28,7 @@ pub(crate) fn search_tools(
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_history(
     runtime: tauri::State<'_, Arc<Arcade>>,
 ) -> Result<Vec<HistoryEntry>, String> {
@@ -38,7 +38,7 @@ pub(crate) fn get_history(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_favorites(
     runtime: tauri::State<'_, Arc<Arcade>>,
 ) -> Result<Vec<String>, String> {
@@ -48,7 +48,7 @@ pub(crate) fn list_favorites(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_favorite(
     tool_id: String,
     favorite: bool,
@@ -63,7 +63,7 @@ pub(crate) fn set_favorite(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_alias(
     alias: String,
     tool_id: String,
@@ -81,7 +81,7 @@ pub(crate) fn set_alias(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn get_preference(
     key: String,
     runtime: tauri::State<'_, Arc<Arcade>>,
@@ -95,7 +95,7 @@ pub(crate) fn get_preference(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_preference(
     key: String,
     value: String,
@@ -146,12 +146,12 @@ pub(crate) fn validate_frontend_request(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_jobs(jobs: tauri::State<'_, JobManager>) -> Vec<JobSnapshot> {
     jobs.list()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn start_job(
     request: ToolRequest,
     runtime: tauri::State<'_, Arc<Arcade>>,
@@ -161,7 +161,7 @@ pub(crate) fn start_job(
     jobs.submit(request).map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn cancel_job(
     job_id: String,
     jobs: tauri::State<'_, JobManager>,
@@ -205,7 +205,7 @@ pub(crate) fn run_context_action(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn detect_context(app: tauri::AppHandle) -> Vec<ContextSuggestion> {
     let Ok(text) = app.clipboard().read_text() else {
         return vec![];

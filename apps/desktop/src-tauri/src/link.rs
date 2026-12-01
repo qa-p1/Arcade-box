@@ -46,7 +46,7 @@ pub const OPEN_PIPELINES_MENU_ID: &str = "open-pipelines";
 fn menu_items() -> Vec<MenuItem> {
     vec![MenuItem {
         id: OPEN_PIPELINES_MENU_ID.into(),
-        title: "Open pipelines".into(),
+        title: "Open flows".into(),
         kind: MenuKind::Action,
         checked: None,
         enabled: true,

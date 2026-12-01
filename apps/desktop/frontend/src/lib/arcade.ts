@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { AudioPreview, ClipboardHistoryItem, ClipboardHistoryStatus, ContextSuggestion, HistoryEntry, ImageResultPreview, JobSnapshot, LoudnessReport, PastePlainStatus, Pipeline, PinWindowStatus, PluginPermissionGrant, PluginPreview, PluginSummary, ProviderInfo, ProcessInfo, SampledScreenPixel, ScreenCaptureStatus, ScreenImagePreview, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolRequest, ToolResult, ToolSummary, ToolOutput, VideoEstimate, VideoPreview } from './contracts';
+import type { FlowEntry, FlowSettings } from './flow-model';
 
 function isDesktopRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -364,6 +365,31 @@ export async function saveArtifactAs(token: string): Promise<SelectedFile | null
 export async function deletePipeline(id: string): Promise<void> {
   requireDesktopRuntime();
   await invoke<void>('delete_pipeline', { id });
+}
+
+export async function listFlows(): Promise<FlowEntry[]> {
+  requireDesktopRuntime();
+  return invoke<FlowEntry[]>('list_flows');
+}
+
+export async function setFlowSettings(id: string, settings: FlowSettings): Promise<FlowSettings> {
+  requireDesktopRuntime();
+  return invoke<FlowSettings>('set_flow_settings', { id, settings });
+}
+
+export async function chooseFlowFolder(): Promise<string | null> {
+  requireDesktopRuntime();
+  return invoke<string | null>('choose_flow_folder');
+}
+
+export async function chooseFlowFile(): Promise<string | null> {
+  requireDesktopRuntime();
+  return invoke<string | null>('choose_flow_file');
+}
+
+export async function watchFlowsChanged(handler: () => void): Promise<() => void> {
+  if (!isDesktopRuntime()) return () => {};
+  return listen('arcade://flows-changed', handler);
 }
 
 export async function runPipeline(requestId: string, id: string, inputs: ToolInput[]): Promise<Record<string, ToolOutput[]>> {

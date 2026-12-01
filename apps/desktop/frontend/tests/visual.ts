@@ -116,6 +116,16 @@ mockIPC((command, args) => {
     }
     case 'list_favorites': return (new URLSearchParams(location.search).get('favorites') ?? '').split(',').filter(Boolean);
     case 'get_history': case 'list_pipelines': case 'list_plugins': return [];
+    case 'list_flows': return [{
+      pipeline: { id: 'compress-big-pdfs', name: 'Compress big PDFs', version: 1, outputNodes: ['save'], nodes: [
+        { id: 'big', toolId: 'flow.if', inputs: [{ kind: 'external', index: 0 }], options: { test: { field: 'size', op: 'greater', value: '5 MB' } } },
+        { id: 'compress', toolId: 'arcade.pdf.compress', inputs: [{ kind: 'node', nodeId: 'big', outputIndex: 0 }], options: {} },
+        { id: 'save', toolId: 'flow.save', inputs: [{ kind: 'node', nodeId: 'compress', outputIndex: 0 }], options: { folder: '/home/you/Documents/Small' } },
+      ] },
+      settings: { enabled: true, trigger: { kind: 'folder', path: '/home/you/Downloads', pattern: '*.pdf' }, layout: null, runs: [{ at: Math.floor(Date.now() / 1000) - 600, ok: true, message: 'Done: 1 file', trigger: 'folder' }] },
+    }];
+    case 'set_flow_settings': return args?.settings;
+    case 'choose_flow_folder': return '/home/you/Pictures';
     case 'screen_capture_status': return { captureAvailable: false, recordingAvailable: false, message: 'Use the native app for capture.' };
     case 'screen_recording_status': return { recording: false };
     case 'paste_plain_status': case 'window_pin_status': return { available: false };

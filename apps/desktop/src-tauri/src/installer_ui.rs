@@ -318,7 +318,7 @@ fn show(text: &str, failure: bool) {
 /// AppleScript dialogs: no extra dependency and the standard look.
 #[cfg(target_os = "macos")]
 fn osascript(script: &str) -> Option<String> {
-    let out = std::process::Command::new("/usr/bin/osascript")
+    let out = arcade_link::process::command("/usr/bin/osascript")
         .arg("-e")
         .arg(script)
         .output()

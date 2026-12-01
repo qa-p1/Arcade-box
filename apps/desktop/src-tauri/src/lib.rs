@@ -34,6 +34,7 @@ mod artifact_image;
 mod clipboard_history;
 mod commands;
 mod dashboard;
+mod flows;
 #[cfg(target_os = "linux")]
 mod hyprland;
 pub mod installer;
@@ -177,6 +178,7 @@ pub fn run(args: Vec<String>) {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 memory::trim_while_open(webview.app_handle());
@@ -238,6 +240,8 @@ pub fn run(args: Vec<String>) {
 
             let runtime = Arc::new(Arcade::open(&db_dir.join("arcade.sqlite3"))?);
             let confirmation_app = app.handle().clone();
+            let actions_app = app.handle().clone();
+            runtime.set_flow_actions(move |action| flows::act(&actions_app, action));
             runtime.set_pipeline_confirmation(move |pipeline, effects| {
                 confirm_pipeline_effects(
                     &confirmation_app,
@@ -290,6 +294,7 @@ pub fn run(args: Vec<String>) {
             )?;
             app.manage(runtime);
             app.manage(jobs);
+            flows::start(app.handle().clone());
             app.manage(screen_capture::ScreenRecorder::default());
             // The Linux tray host shows the GLib application name as the
             // item's title; it defaults to the binary name.
@@ -341,7 +346,7 @@ pub fn run(args: Vec<String>) {
             link::start(app.handle());
             if first_flag.as_deref() == Some("--settings") {
                 open_settings(app.handle());
-            } else if first_flag.as_deref() == Some("--pipelines") {
+            } else if matches!(first_flag.as_deref(), Some("--flows" | "--pipelines")) {
                 open_pipelines(app.handle());
             } else if first_flag.as_deref() == Some("--dashboard") {
                 open_dashboard(app.handle());
@@ -384,6 +389,10 @@ pub fn run(args: Vec<String>) {
             commands::pipelines::list_pipelines,
             commands::pipelines::save_pipeline,
             commands::pipelines::delete_pipeline,
+            flows::list_flows,
+            flows::set_flow_settings,
+            flows::choose_flow_folder,
+            flows::choose_flow_file,
             commands::pipelines::run_pipeline,
             commands::engines::list_providers,
             commands::tools::get_history,

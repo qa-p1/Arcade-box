@@ -13,6 +13,7 @@ use std::{collections::HashSet, sync::atomic::AtomicBool};
 use unicode_segmentation::UnicodeSegmentation;
 
 mod clean;
+mod flow_text;
 mod lorem;
 mod structured;
 
@@ -39,6 +40,33 @@ pub fn execute(
         "arcade.text.csv" => csv_workbench(manifest, request, runtime, cancelled),
         "arcade.text.markdown" => markdown_export(manifest, request, runtime, cancelled),
         "arcade.text.statistics" => text_statistics(manifest, request, runtime, cancelled),
+        "arcade.text.extract" => {
+            let input = single_text(request, runtime, MAX_TEXT_INPUT, cancelled)?;
+            let found = flow_text::extract(
+                &input,
+                option_str(request, "what", "emails"),
+                option_str(request, "pattern", ""),
+                option_bool(request, "unique", true),
+            )?;
+            let count = found.len();
+            let mut result = text_result(manifest, found.join("\n"), "text/plain");
+            result.message = Some(match count {
+                0 => "Nothing found".into(),
+                1 => "1 found".into(),
+                n => format!("{n} found"),
+            });
+            Ok(result)
+        }
+        "arcade.text.template" => {
+            let input = single_text(request, runtime, MAX_TEXT_INPUT, cancelled)?;
+            let output = flow_text::fill(option_str(request, "template", "{text}"), &input);
+            Ok(text_result(manifest, output, "text/plain"))
+        }
+        "arcade.text.json-query" => {
+            let input = single_text(request, runtime, MAX_TEXT_INPUT, cancelled)?;
+            let output = flow_text::query(&input, option_str(request, "path", ""))?;
+            Ok(text_result(manifest, output, "text/plain"))
+        }
         "arcade.text.lorem" => Ok(text_result(
             manifest,
             lorem::generate(request)?,

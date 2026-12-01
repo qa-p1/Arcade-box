@@ -1,6 +1,6 @@
 // Layout check (BOX.md acceptance): no element is wider than its box in the
 // Island (compact, search, tool, first run) or on any dashboard page, at
-// 320×116, 740×740, 720×520 and 1600×1000, in light and dark. Scrolling
+// 320×116, 740×740 (Island) and 420×700, 560×640, 720×520, 1100×760, 1600×1000 (dashboard), in light and dark. Scrolling
 // containers, ellipsised text and screen-reader-only text are allowed to be.
 // Run after `npm run build`-able sources: node tests/layout.mjs
 // PLAYWRIGHT_CHROMIUM may name a Chromium binary to use.
@@ -97,14 +97,21 @@ try {
         await check(page, `Island first run ${size}`, theme);
         await page.close();
       }
-      for (const [width, height] of [[720, 520], [1100, 760], [1600, 1000]]) {
+      // 420 and 560: a narrow tiled window (Hyprland, Sway, a split screen): the sidebar is an icon rail beside the page.
+      for (const [width, height] of [[420, 700], [560, 640], [720, 520], [1100, 760], [1600, 1000]]) {
         const size = `${width}×${height}`;
         const page = await browser.newPage({ viewport: { width, height } });
         await underPolicy(page, (text) => failures.push(`Dashboard ${size} ${theme}: ${text}`));
         page.on('pageerror', (error) => failures.push(`Dashboard ${size}: ${error.message}`));
         await page.goto(`${base}?surface=dashboard`);
         await page.waitForSelector('.dashboard-sidebar');
-        for (const name of ['Tools', 'Favorites', 'Recent', 'Jobs', 'Pipelines', 'Plugins', 'Engines', 'Settings']) {
+        const sideBySide = await page.evaluate(() => {
+          const side = document.querySelector('.dashboard-sidebar').getBoundingClientRect();
+          const main = document.querySelector('.shell-main').getBoundingClientRect();
+          return main.left >= side.right - 1 && side.height >= innerHeight - 1 && main.width >= innerWidth * 0.6;
+        });
+        if (!sideBySide) failures.push(`Dashboard ${size} ${theme}: the page is not beside a full-height sidebar (stacked or squeezed)`);
+        for (const name of ['Tools', 'Favorites', 'Recent', 'Jobs', 'Flows', 'Plugins', 'Engines', 'Settings']) {
           await page.locator('.dashboard-sidebar .tab-list').first().getByRole('button', { name: new RegExp(`^${name}`) }).click();
           await page.waitForTimeout(150);
           await check(page, `Dashboard ${name} ${size}`, theme);

@@ -103,6 +103,7 @@ pub(crate) fn save_pipeline(
     let saved = runtime
         .save_pipeline(pipeline)
         .map_err(|error| error.to_string())?;
+    crate::flows::changed();
     link::refresh(&app);
     Ok(saved)
 }
@@ -116,6 +117,7 @@ pub(crate) fn delete_pipeline(
     runtime
         .delete_pipeline(&id)
         .map_err(|error| error.to_string())?;
+    crate::flows::forget(&runtime, &id);
     link::refresh(&app);
     Ok(())
 }

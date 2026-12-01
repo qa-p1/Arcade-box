@@ -10,7 +10,7 @@ pub(crate) const RESTART_ENV: &str = "ARCADE_BOX_RESTART_AFTER";
 /// Starts a new background instance, then quits. Quitting without a
 /// successor would silently remove Box, so a failed launch keeps this one.
 pub(crate) fn restart(app: &tauri::AppHandle) {
-    let mut command = std::process::Command::new(arcade_link::manifest::current_executable());
+    let mut command = arcade_link::process::command(arcade_link::manifest::current_executable());
     // The successor runs from a new mount; it mustn't keep this one alive.
     let started = arcade_link::childenv::sanitize(&mut command)
         .arg("--background")
@@ -48,7 +48,7 @@ pub(crate) fn process_alive(pid: u32) -> bool {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn process_alive(pid: u32) -> bool {
-    std::process::Command::new("kill")
+    arcade_link::process::command("kill")
         .args(["-0", &pid.to_string()])
         .stderr(std::process::Stdio::null())
         .status()
@@ -96,7 +96,7 @@ pub(crate) fn handle_second_instance(app: &tauri::AppHandle, argv: &[String]) {
         Some("--quit") => app.exit(0),
         Some("--settings") => open_settings(app),
         Some("--restart") => restart(app),
-        Some("--pipelines") => open_pipelines(app),
+        Some("--flows" | "--pipelines") => open_pipelines(app),
         Some("--dashboard") => open_dashboard(app),
         Some("--toggle") => toggle_island_app(app),
         Some("--hide") => hide_island_app(app),

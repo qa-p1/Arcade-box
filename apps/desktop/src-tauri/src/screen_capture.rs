@@ -1232,7 +1232,7 @@ fn prepare_windows_recording(
         .map_err(|error| format!("Could not create a private recording workspace: {error}"))?;
     let output_path = staging.path().join("screen-recording.mp4");
 
-    let mut child = std::process::Command::new(ffmpeg)
+    let mut child = arcade_link::process::command(ffmpeg)
         .args([
             "-hide_banner",
             "-loglevel",
@@ -1417,7 +1417,7 @@ fn probe_gstreamer_x11_provider() -> Result<GStreamerProvider, String> {
 fn probe_gstreamer_provider_for(source: &str) -> Result<GStreamerProvider, String> {
     let launch = resolve_executable("gst-launch-1.0")?;
     let inspect = resolve_executable("gst-inspect-1.0")?;
-    let output = std::process::Command::new(&launch)
+    let output = arcade_link::process::command(&launch)
         .arg("--version")
         .env_remove("GST_PLUGIN_PATH")
         .env_remove("GST_PLUGIN_PATH_1_0")
@@ -1441,7 +1441,7 @@ fn probe_gstreamer_provider_for(source: &str) -> Result<GStreamerProvider, Strin
         })?
         .to_owned();
     for element in [source, "videoconvert", "vp8enc", "webmmux", "fdsink"] {
-        let exists = std::process::Command::new(&inspect)
+        let exists = arcade_link::process::command(&inspect)
             .arg("--exists")
             .arg(element)
             .env_remove("GST_PLUGIN_PATH")
@@ -1727,7 +1727,7 @@ fn start_gstreamer_process_with_args(
     let output_for_child = duplicate_fd_for_exec(output.as_raw_fd())?;
     let remote_fd = remote_for_child.as_ref().map(AsRawFd::as_raw_fd);
     let output_fd = output_for_child.as_raw_fd();
-    let mut command = std::process::Command::new(launch);
+    let mut command = arcade_link::process::command(launch);
     command
         .args(args)
         .stdout(std::process::Stdio::null())

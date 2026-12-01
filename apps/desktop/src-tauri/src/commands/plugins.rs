@@ -11,7 +11,7 @@ pub(crate) fn choose_plugin_package(app: tauri::AppHandle) -> Result<Option<Stri
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn preview_plugin(
     source_dir: String,
     runtime: tauri::State<'_, Arc<Arcade>>,
@@ -25,14 +25,14 @@ pub(crate) fn preview_plugin(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn list_plugins(
     runtime: tauri::State<'_, Arc<Arcade>>,
 ) -> Result<Vec<arcade_core::PluginSummary>, String> {
     runtime.list_plugins().map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn install_plugin(
     source_dir: String,
     grants: Vec<String>,
@@ -61,7 +61,7 @@ pub(crate) fn install_plugin(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn uninstall_plugin(
     plugin_id: String,
     runtime: tauri::State<'_, Arc<Arcade>>,

@@ -2,7 +2,7 @@ use std::{
     ffi::OsString,
     io::{Read, Write},
     path::PathBuf,
-    process::{Command, ExitStatus, Stdio},
+    process::{ExitStatus, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -102,7 +102,7 @@ fn run_inner(
     if !spec.executable.is_absolute() {
         return Err(ProcessError::RelativeExecutable);
     }
-    let mut command = Command::new(&spec.executable);
+    let mut command = arcade_link::process::command(&spec.executable);
     command
         .args(&spec.args)
         .stdout(Stdio::piped())
@@ -134,7 +134,12 @@ fn run_inner(
         use std::os::windows::process::CommandExt;
         // Keep the provider suspended until it is assigned to a Job Object,
         // closing the window in which it could create an untracked child.
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+        // One creation_flags call sets them all: keep no-console in it, or every provider (FFmpeg, qpdf,
+        // Tesseract…) flashes a console window.
+        command.creation_flags(
+            windows_sys::Win32::System::Threading::CREATE_SUSPENDED
+                | arcade_link::process::CREATE_NO_WINDOW,
+        );
     }
     #[cfg(windows)]
     let windows_job = WindowsJobObject::create().map_err(ProcessError::JobObject)?;

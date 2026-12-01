@@ -19,6 +19,13 @@ export default defineConfig({
     strictPort: true,
     port: 1420,
   },
+  // Dev server only. Pre-bundle every dependency the pages and the test page use when the server starts: one found
+  // later (the test page's Tauri mocks, the Flows canvas) makes Vite re-bundle and reload the page mid-load, and on a
+  // slow CI runner that reload can strand the page half-loaded.
+  optimizeDeps: {
+    entries: ['index.html', 'dashboard.html', 'pin.html', 'tests/visual.html'],
+    include: ['@tauri-apps/api/mocks', '@xyflow/svelte'],
+  },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {
     // Safari 15 is the oldest target esbuild can lower Svelte 5's destructuring

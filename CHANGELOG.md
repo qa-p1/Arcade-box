@@ -4,6 +4,42 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- **Flows** (the Pipelines page, renamed). Build a flow on a canvas: drag blocks, draw wires from a dot on the right
+  of one block to the dot on the left of the next. Logic blocks: **If** (name, extension, type, size or text; Yes and
+  No outputs), **Wait**, **Merge** and **Save to folder**. A flow can start by itself: when a file lands in a folder
+  (once it stops growing; unfinished downloads and Box's own results are skipped), on a schedule (every N minutes or
+  hours, daily or weekly at a time), when you copy text, or when Box starts. Each flow has an on/off switch and a log
+  of its last runs; a flow that starts more than 20 times in a minute switches itself off. Test runs show which
+  blocks ran, and seven templates get you started. Saved flows still run from search, Wheel, Find and Link.
+- Flow result blocks: **Move to folder** and **Rename** (they act on your file itself, such as the one that landed in
+  the watched folder; `{date} {name}` style names), **Add to a file** (one line per run in a text or CSV file),
+  **Notify** (a desktop notification) and **Open** (in its usual app).
+- New tools, for flows and on their own: **Extract from Text** (emails, links, phone numbers, numbers, hashtags or
+  your own pattern), **Fill a Template** (`{text}`, `{first}`, `{date}`…), **JSON Query** (`items[*].name`) and
+  **Web Request** (the text or JSON a web address returns, to query or check in a flow).
+- Open Flows from the tray menu (**Open flows**) or with `arcade-desktop --flows`; `--pipelines` still works.
+
+### Changed
+
+- Built on Arcade Link 1.1.4.
+
+### Fixed
+
+- **Windows: no more console windows.** Every program Box starts (FFmpeg, qpdf, libvips, Tesseract, ImageMagick,
+  PowerShell, taskkill…) now starts without a console window. Before, each tool run flashed one, and a screen
+  recording kept FFmpeg's open the whole time. A lint now rejects starting a program any other way.
+- The Island no longer jumps or flickers while it resizes: size changes go through one queue, grow at once and shrink
+  only after the content settles.
+- The dashboard stays responsive: slow requests (tools, history, clipboard, plugins) no longer run on the window's
+  thread.
+- Clipboard history with hundreds of items no longer freezes the window: rows appear as you scroll, and image
+  previews and long text are drawn only when you see them.
+- The main window fits every size: the sidebar becomes an icon rail below 760 px instead of a bar across the top.
+
 ## [1.0.4] - 2026-11-29
 
 ### Added

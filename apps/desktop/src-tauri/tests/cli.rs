@@ -1,5 +1,6 @@
 //! The command line in Link's ARCADE_APP.md (CLI-1..4), run against the built binary in an empty profile with no
 //! display. `known_bug_*` tests pin findings not fixed yet (docs/v1/DECISIONS.md D3).
+#![allow(clippy::disallowed_methods)] // Tests start the built binaries; the no-console rule is for the app.
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};

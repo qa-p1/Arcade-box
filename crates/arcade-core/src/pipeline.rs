@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
 use thiserror::Error;
@@ -55,6 +56,9 @@ pub struct StageInfo {
 
 impl PipelineNode {
     pub fn describe(&self, runtime: &Arcade) -> Result<StageInfo, PipelineError> {
+        if is_logic(&self.tool_id) && self.link.is_none() {
+            return Ok(logic_info(&self.tool_id));
+        }
         if let Some(link) = &self.link {
             if !self.tool_id.is_empty() || link.app == arcade_link::ids::BOX || link.version == 0 {
                 return Err(PipelineError::StageFailed(
@@ -192,6 +196,20 @@ impl Pipeline {
                 return Err(PipelineError::DuplicateStage(node.id.clone()));
             }
             let description = node.describe(runtime)?;
+            if node.tool_id == LOGIC_IF && node.link.is_none() {
+                Test::of(node)?;
+            }
+            if node.link.is_none() {
+                match node.tool_id.as_str() {
+                    LOGIC_SAVE | LOGIC_MOVE => {
+                        save_folder(node)?;
+                    }
+                    LOGIC_APPEND => {
+                        append_file(node)?;
+                    }
+                    _ => {}
+                }
+            }
             let required_inputs = description.required_inputs;
             if node.inputs.len() < required_inputs {
                 return Err(if required_inputs == 1 {
@@ -247,15 +265,20 @@ impl Pipeline {
                     let source = by_id
                         .get(node_id.as_str())
                         .ok_or_else(|| PipelineError::UnknownStage(node_id.clone()))?;
-                    let from = source.describe(runtime)?;
+                    // A logic block takes anything and passes on the type of what feeds it; a value that comes
+                    // from the flow's own input is only known when it runs.
+                    let Some(output_type) =
+                        resolved_output(source, *output_index, &by_id, runtime)?
+                    else {
+                        continue;
+                    };
+                    if is_logic(&node.tool_id) && node.link.is_none() {
+                        continue;
+                    }
                     let to = node.describe(runtime)?;
-                    let output_type = from
-                        .outputs
-                        .get(*output_index)
-                        .ok_or_else(|| PipelineError::MissingOutput(source.id.clone()))?;
                     if !to.inputs.iter().any(|input_type| {
                         connection_compatible(
-                            output_type,
+                            &output_type,
                             input_type,
                             source.link.is_some() || node.link.is_some(),
                         )
@@ -263,7 +286,7 @@ impl Pipeline {
                         return Err(PipelineError::TypeMismatch {
                             from: source.id.clone(),
                             to: node.id.clone(),
-                            output_type: output_type.clone(),
+                            output_type,
                             input_types: to.inputs.clone(),
                         });
                     }
@@ -281,7 +304,7 @@ impl Pipeline {
         Ok(effects.into_iter().collect())
     }
 
-    fn confirm_effects(&self, runtime: &Arcade) -> Result<(), PipelineError> {
+    pub(crate) fn confirm_effects(&self, runtime: &Arcade) -> Result<(), PipelineError> {
         use sha2::{Digest, Sha256};
         let effects = self.effects(runtime)?;
         if !effects.iter().any(|e| {
@@ -332,9 +355,12 @@ impl Pipeline {
                     let input = external
                         .get(*index)
                         .ok_or(PipelineError::MissingExternal(*index))?;
-                    if !info.inputs.iter().any(|accepted| {
-                        connection_compatible(&input.mime, accepted, node.link.is_some())
-                    }) {
+                    let passes_through = is_logic(&node.tool_id) && node.link.is_none();
+                    if !passes_through
+                        && !info.inputs.iter().any(|accepted| {
+                            connection_compatible(&input.mime, accepted, node.link.is_some())
+                        })
+                    {
                         return Err(PipelineError::TypeMismatch {
                             from: "external input".into(),
                             to: node.id.clone(),
@@ -344,12 +370,12 @@ impl Pipeline {
                     }
                 }
             }
-            if node.link.is_none() {
+            if node.link.is_none() && !is_logic(&node.tool_id) {
                 let tool = runtime
                     .list_tools()
                     .into_iter()
                     .find(|t| t.id == node.tool_id)
-                    .unwrap();
+                    .ok_or_else(|| PipelineError::UnknownTool(node.tool_id.clone()))?;
                 if tool.status != arcade_contract::ImplementationStatus::Implemented {
                     return Err(PipelineError::StageFailed(
                         node.id.clone(),
@@ -369,10 +395,19 @@ impl Pipeline {
         self.confirm_effects(runtime)?;
         let mut workspace =
             Workspace::new(runtime).map_err(|e| PipelineError::StageFailed(self.id.clone(), e))?;
+        // Blocks work on copies of the flow's input files. Rename and Move act on the file the copy came from.
+        let mut originals: HashMap<PathBuf, PathBuf> = HashMap::new();
         let mut external = external
             .into_iter()
-            .map(|v| workspace.keep(v, cancelled, false).map(Some))
-            .collect::<Result<Vec<_>, _>>()
+            .map(|v| {
+                let original = file_path(runtime, &v);
+                let kept = workspace.keep(v, cancelled, false)?;
+                if let (Some(original), Some(copy)) = (original, file_path(runtime, &kept)) {
+                    originals.insert(copy, original);
+                }
+                Ok(Some(kept))
+            })
+            .collect::<Result<Vec<_>, String>>()
             .map_err(|e| PipelineError::StageFailed(self.id.clone(), e))?;
         // Uses left of each value (`None` = external input). A value is moved
         // to its last consumer instead of cloned, so a long text chain holds
@@ -392,13 +427,36 @@ impl Pipeline {
         let kept: HashSet<&str> = self.output_nodes.iter().map(String::as_str).collect();
         let mut take = |key, slot: &mut Option<ToolValue>| take_use(&mut uses, &kept, key, slot);
         let mut results: HashMap<String, Vec<Option<ToolValue>>> = HashMap::new();
+        // Outputs on a branch that was not taken. A block fed by one is skipped (a Merge only when all its inputs
+        // are), and so are the blocks after it.
+        let mut skipped: HashSet<(String, usize)> = HashSet::new();
         for node in order {
             if cancelled.load(Ordering::Relaxed) {
                 return Err(PipelineError::Cancelled);
             }
-            let inputs = node
-                .inputs
-                .iter()
+            let logic = node.link.is_none() && is_logic(&node.tool_id);
+            let is_skipped = |source: &InputSource| match source {
+                InputSource::Node {
+                    node_id,
+                    output_index,
+                } => skipped.contains(&(node_id.clone(), *output_index)),
+                InputSource::External { .. } => false,
+            };
+            let merge = logic && node.tool_id == LOGIC_MERGE;
+            let skip = if merge {
+                !node.inputs.is_empty() && node.inputs.iter().all(is_skipped)
+            } else {
+                node.inputs.iter().any(is_skipped)
+            };
+            if skip {
+                for index in 0..node.describe(runtime)?.outputs.len().max(1) {
+                    skipped.insert((node.id.clone(), index));
+                }
+                continue;
+            }
+            let live: Vec<&InputSource> = node.inputs.iter().filter(|s| !is_skipped(s)).collect();
+            let inputs = live
+                .into_iter()
                 .map(|source| match source {
                     InputSource::External { index } => external
                         .get_mut(*index)
@@ -414,6 +472,54 @@ impl Pipeline {
                         .ok_or_else(|| PipelineError::MissingOutput(node_id.clone())),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            if logic {
+                let value = inputs
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| PipelineError::MissingInputs(node.id.clone()))?;
+                let outputs = match node.tool_id.as_str() {
+                    LOGIC_IF => {
+                        let holds = Test::of(node)?.holds(&Subject::of(runtime, &value));
+                        skipped.insert((node.id.clone(), usize::from(holds)));
+                        if holds {
+                            vec![Some(value), None]
+                        } else {
+                            vec![None, Some(value)]
+                        }
+                    }
+                    LOGIC_WAIT => {
+                        let seconds = node
+                            .options
+                            .get("seconds")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0)
+                            .min(MAX_WAIT_SECONDS);
+                        let until =
+                            std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+                        while std::time::Instant::now() < until {
+                            if cancelled.load(Ordering::Relaxed) {
+                                return Err(PipelineError::Cancelled);
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                        vec![Some(value)]
+                    }
+                    LOGIC_SAVE => vec![Some(save(runtime, node, &value)?)],
+                    LOGIC_RENAME => vec![Some(rename(runtime, node, &value, &originals)?)],
+                    LOGIC_MOVE => vec![Some(move_to(runtime, node, &value, &originals)?)],
+                    LOGIC_APPEND => {
+                        append(runtime, node, &value)?;
+                        vec![Some(value)]
+                    }
+                    LOGIC_NOTIFY | LOGIC_OPEN => {
+                        act(runtime, node, &value)?;
+                        vec![Some(value)]
+                    }
+                    _ => vec![Some(value)],
+                };
+                results.insert(node.id.clone(), outputs);
+                continue;
+            }
             let outputs = if let Some(link) = &node.link {
                 let mut request =
                     arcade_link::InvokeRequest::new(&link.action, arcade_link::ids::BOX)
@@ -516,12 +622,12 @@ impl Pipeline {
         let publishing = (|| -> Result<(), String> {
             for id in &self.output_nodes {
                 let mut values = Vec::new();
-                for value in results
-                    .get(id)
-                    .ok_or("missing final stage")?
-                    .iter()
-                    .flatten()
-                {
+                let Some(slots) = results.get(id) else {
+                    // A final block on a branch that was not taken.
+                    published.insert(id.clone(), values);
+                    continue;
+                };
+                for value in slots.iter().flatten() {
                     if value.kind == arcade_contract::ValueKind::Artifact {
                         let path = runtime
                             .grants()
@@ -949,6 +1055,626 @@ pub(crate) fn pipeline_manifest(
         presets: Vec::new(),
         link: None,
     }
+}
+
+/// The logic blocks of a flow. They are reserved tool ids (no tool has them) with their settings in the node's
+/// options, so a pipeline with them keeps the same format. Each passes its input on: `flow.if` to output 0 when its
+/// test holds and to output 1 otherwise, `flow.wait` after `seconds`, `flow.merge` the first input that arrived,
+/// `flow.save` after copying it into `folder` (text as a `.txt` file); it then passes on the saved copy.
+pub const LOGIC_IF: &str = "flow.if";
+pub const LOGIC_SAVE: &str = "flow.save";
+/// Renames the file it gets where it is (`pattern`, such as `{date} {name}`), keeping its extension.
+pub const LOGIC_RENAME: &str = "flow.rename";
+/// Moves the file it gets into `folder`: the file is no longer where it was.
+pub const LOGIC_MOVE: &str = "flow.move";
+/// Adds a line (`line`, such as `{date} {time}\t{text}`) to the end of a text or CSV `file`.
+pub const LOGIC_APPEND: &str = "flow.append";
+/// Shows a notification (`title`, `message`) through the host.
+pub const LOGIC_NOTIFY: &str = "flow.notify";
+/// Opens the file or link it gets in its usual app, through the host.
+pub const LOGIC_OPEN: &str = "flow.open";
+
+/// What a flow asks the host to do (see [`crate::Arcade::set_flow_actions`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlowAction {
+    Notify { title: String, message: String },
+    Open { target: String },
+}
+pub const LOGIC_WAIT: &str = "flow.wait";
+pub const LOGIC_MERGE: &str = "flow.merge";
+/// A Wait block waits at most a day.
+pub const MAX_WAIT_SECONDS: u64 = 24 * 60 * 60;
+
+pub fn is_logic(tool_id: &str) -> bool {
+    matches!(
+        tool_id,
+        LOGIC_IF
+            | LOGIC_WAIT
+            | LOGIC_MERGE
+            | LOGIC_SAVE
+            | LOGIC_RENAME
+            | LOGIC_MOVE
+            | LOGIC_APPEND
+            | LOGIC_NOTIFY
+            | LOGIC_OPEN
+    )
+}
+
+fn logic_info(tool_id: &str) -> StageInfo {
+    StageInfo {
+        inputs: vec![],
+        outputs: vec!["*".into(); if tool_id == LOGIC_IF { 2 } else { 1 }],
+        effects: vec![],
+        interactive: false,
+        required_inputs: 1,
+    }
+}
+
+fn save_folder(node: &PipelineNode) -> Result<PathBuf, PipelineError> {
+    node.options
+        .get("folder")
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .ok_or_else(|| PipelineError::StageFailed(node.id.clone(), "choose a folder".into()))
+}
+
+fn append_file(node: &PipelineNode) -> Result<PathBuf, PipelineError> {
+    node.options
+        .get("file")
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .filter(|file| file.is_absolute() && file.file_name().is_some())
+        .ok_or_else(|| PipelineError::StageFailed(node.id.clone(), "choose a file".into()))
+}
+
+/// What a block's templates can say about the value it got.
+struct Facts {
+    /// The file name without its extension, or the first line of text.
+    name: String,
+    /// The extension without its dot ("" for text).
+    ext: String,
+    /// The text itself, or the file name.
+    text: String,
+    path: Option<PathBuf>,
+}
+
+impl Facts {
+    fn of(runtime: &Arcade, value: &ToolValue) -> Self {
+        use arcade_contract::ValueKind;
+        if matches!(value.kind, ValueKind::File | ValueKind::Artifact) {
+            let path = runtime.grants().resolve(&value.value).ok();
+            let name_of = |f: fn(&Path) -> Option<&std::ffi::OsStr>| {
+                path.as_deref()
+                    .and_then(f)
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            };
+            let file = without_copy_prefix(&name_of(Path::file_name)).to_owned();
+            let (stem, ext) = match file.rsplit_once('.') {
+                Some((stem, ext)) if !stem.is_empty() => (stem.to_owned(), ext.to_owned()),
+                _ => (file.clone(), String::new()),
+            };
+            Facts {
+                name: stem,
+                ext,
+                text: file,
+                path,
+            }
+        } else {
+            Facts {
+                name: value
+                    .value
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(80)
+                    .collect(),
+                ext: String::new(),
+                text: value.value.clone(),
+                path: None,
+            }
+        }
+    }
+
+    /// `{name}`, `{ext}`, `{text}`, `{date}` (2026-12-01), `{time}` (21-05-09 in names, 21:05:09 elsewhere).
+    fn fill(&self, template: &str, in_name: bool) -> String {
+        let now = chrono::Local::now();
+        template
+            .replace("{name}", &self.name)
+            .replace("{ext}", &self.ext)
+            .replace("{text}", &self.text)
+            .replace("{date}", &now.format("%Y-%m-%d").to_string())
+            .replace(
+                "{time}",
+                &now.format(if in_name { "%H-%M-%S" } else { "%H:%M:%S" })
+                    .to_string(),
+            )
+    }
+}
+
+/// A file name from a pattern: no folders, no characters Windows refuses, and the extension kept.
+fn file_name_from(pattern: &str, facts: &Facts) -> String {
+    let filled = facts.fill(pattern, true);
+    let mut name: String = filled
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    name = name.trim().trim_end_matches('.').to_owned();
+    if name.is_empty() {
+        name = if facts.name.is_empty() {
+            "file".into()
+        } else {
+            facts.name.clone()
+        };
+    }
+    let name: String = name.chars().take(200).collect();
+    if facts.ext.is_empty()
+        || name
+            .to_lowercase()
+            .ends_with(&format!(".{}", facts.ext.to_lowercase()))
+    {
+        name
+    } else {
+        format!("{name}.{}", facts.ext)
+    }
+}
+
+/// The file a block acts on: for a copy of the flow's input, the user's file it came from.
+fn file_input(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+    originals: &HashMap<PathBuf, PathBuf>,
+) -> Result<(Facts, PathBuf), PipelineError> {
+    let facts = Facts::of(runtime, value);
+    let path = facts.path.clone().ok_or_else(|| {
+        PipelineError::StageFailed(node.id.clone(), "this block takes a file".into())
+    })?;
+    Ok((facts, originals.get(&path).cloned().unwrap_or(path)))
+}
+
+fn file_path(runtime: &Arcade, value: &ToolValue) -> Option<PathBuf> {
+    use arcade_contract::ValueKind;
+    match value.kind {
+        ValueKind::Artifact => runtime.grants().resolve(&value.value).ok(),
+        ValueKind::File => std::fs::canonicalize(&value.value).ok(),
+        _ => None,
+    }
+}
+
+/// A pipeline's working copies are named `<uuid>-<name>`; blocks show and save the name alone.
+fn without_copy_prefix(name: &str) -> &str {
+    let bytes = name.as_bytes();
+    let uuid = bytes.len() > 37
+        && bytes[36] == b'-'
+        && bytes[..36].iter().enumerate().all(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                *b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        });
+    if uuid { &name[37..] } else { name }
+}
+
+fn granted(runtime: &Arcade, node: &PipelineNode, path: &Path) -> Result<ToolValue, PipelineError> {
+    runtime
+        .grants()
+        .grant(path)
+        .map(|file| file.as_tool_value())
+        .map_err(|e| PipelineError::StageFailed(node.id.clone(), e.to_string()))
+}
+
+/// Moves `from` to `to`, copying when they are on different drives.
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
+}
+
+/// The Rename block: renames the file where it is and passes it on.
+fn rename(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+    originals: &HashMap<PathBuf, PathBuf>,
+) -> Result<ToolValue, PipelineError> {
+    let (facts, path) = file_input(runtime, node, value, originals)?;
+    let pattern = node
+        .options
+        .get("pattern")
+        .and_then(Value::as_str)
+        .unwrap_or("{name}");
+    let name = file_name_from(pattern, &facts);
+    let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    if path
+        .file_name()
+        .is_some_and(|current| current.to_string_lossy() == name)
+    {
+        return granted(runtime, node, &path);
+    }
+    let destination = free_name(&folder, &name);
+    std::fs::rename(&path, &destination).map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot rename {}: {e}", path.display()),
+        )
+    })?;
+    granted(runtime, node, &destination)
+}
+
+/// The Move block: moves the file into its folder (optionally renamed) and passes it on.
+fn move_to(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+    originals: &HashMap<PathBuf, PathBuf>,
+) -> Result<ToolValue, PipelineError> {
+    let (facts, path) = file_input(runtime, node, value, originals)?;
+    let folder = save_folder(node)?;
+    std::fs::create_dir_all(&folder).map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot open {}: {e}", folder.display()),
+        )
+    })?;
+    let name = match node.options.get("pattern").and_then(Value::as_str) {
+        Some(pattern) if !pattern.trim().is_empty() => file_name_from(pattern, &facts),
+        _ => facts.text.clone(),
+    };
+    let replace = node.options.get("ifExists").and_then(Value::as_str) == Some("replace");
+    let destination = if replace {
+        folder.join(&name)
+    } else {
+        free_name(&folder, &name)
+    };
+    if destination == path {
+        return granted(runtime, node, &path);
+    }
+    move_file(&path, &destination).map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot move {}: {e}", path.display()),
+        )
+    })?;
+    granted(runtime, node, &destination)
+}
+
+/// The Add to a file block: one line at the end of its file (made if missing).
+fn append(runtime: &Arcade, node: &PipelineNode, value: &ToolValue) -> Result<(), PipelineError> {
+    use std::io::Write;
+    let file = append_file(node)?;
+    let template = node
+        .options
+        .get("line")
+        .and_then(Value::as_str)
+        .unwrap_or("{date} {time}\t{text}");
+    let facts = Facts::of(runtime, value);
+    // One line per run: line breaks in the text become spaces.
+    let line = facts.fill(template, false).replace(['\r', '\n'], " ");
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut handle = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+        .and_then(|mut handle| {
+            // Start on a new line if the file doesn't end with one.
+            let len = handle.metadata()?.len();
+            if len > 0 {
+                use std::io::{Read, Seek, SeekFrom};
+                let mut reader = std::fs::File::open(&file)?;
+                reader.seek(SeekFrom::Start(len - 1))?;
+                let mut last = [0u8; 1];
+                reader.read_exact(&mut last)?;
+                if last[0] != b'\n' {
+                    handle.write_all(b"\n")?;
+                }
+            }
+            Ok(handle)
+        })
+        .map_err(|e| {
+            PipelineError::StageFailed(
+                node.id.clone(),
+                format!("cannot write {}: {e}", file.display()),
+            )
+        })?;
+    writeln!(handle, "{line}").map_err(|e| {
+        PipelineError::StageFailed(
+            node.id.clone(),
+            format!("cannot write {}: {e}", file.display()),
+        )
+    })
+}
+
+/// The Notify and Open blocks, done by the host.
+fn act(runtime: &Arcade, node: &PipelineNode, value: &ToolValue) -> Result<(), PipelineError> {
+    let Some(host) = runtime.flow_actions.get() else {
+        return Ok(());
+    };
+    let facts = Facts::of(runtime, value);
+    let action = if node.tool_id == LOGIC_NOTIFY {
+        let option = |key: &str, fallback: &str| {
+            facts.fill(
+                node.options
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or(fallback),
+                false,
+            )
+        };
+        let mut message = option("message", "{text}");
+        if message.chars().count() > 300 {
+            message = message.chars().take(299).collect::<String>() + "…";
+        }
+        FlowAction::Notify {
+            title: option("title", "Arcade Box"),
+            message,
+        }
+    } else {
+        FlowAction::Open {
+            target: facts
+                .path
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| value.value.trim().to_owned()),
+        }
+    };
+    host(action).map_err(|message| PipelineError::StageFailed(node.id.clone(), message))
+}
+
+/// `name.ext`, or `name (2).ext` and so on when that is taken.
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let path = folder.join(name);
+    if !path.exists() {
+        return path;
+    }
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    (2..)
+        .map(|n| folder.join(format!("{stem} ({n}){extension}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(path)
+}
+
+/// The Save block: copies a file (or writes text) into its folder and passes on the copy.
+fn save(
+    runtime: &Arcade,
+    node: &PipelineNode,
+    value: &ToolValue,
+) -> Result<ToolValue, PipelineError> {
+    use arcade_contract::ValueKind;
+    let failed = |message: String| PipelineError::StageFailed(node.id.clone(), message);
+    let folder = save_folder(node)?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| failed(format!("cannot open {}: {e}", folder.display())))?;
+    let replace = node.options.get("ifExists").and_then(Value::as_str) == Some("replace");
+    let target = |name: &str| {
+        if replace {
+            folder.join(name)
+        } else {
+            free_name(&folder, name)
+        }
+    };
+    let destination = if matches!(value.kind, ValueKind::File | ValueKind::Artifact) {
+        let source = runtime
+            .grants()
+            .resolve(&value.value)
+            .map_err(|e| failed(e.to_string()))?;
+        let name = source
+            .file_name()
+            .map(|n| without_copy_prefix(&n.to_string_lossy()).to_owned())
+            .unwrap_or_else(|| "result".into());
+        let destination = target(&name);
+        if destination != source {
+            std::fs::copy(&source, &destination)
+                .map_err(|e| failed(format!("cannot save {}: {e}", destination.display())))?;
+        }
+        destination
+    } else {
+        let destination = target("text.txt");
+        std::fs::write(&destination, &value.value)
+            .map_err(|e| failed(format!("cannot save {}: {e}", destination.display())))?;
+        destination
+    };
+    runtime
+        .grants()
+        .grant(&destination)
+        .map(|file| file.as_tool_value())
+        .map_err(|e| failed(e.to_string()))
+}
+
+/// The type a block's output carries: a tool's declared output, or for a logic block the type of what feeds it
+/// (`None` when that is the flow's own input, known only at run time).
+fn resolved_output(
+    node: &PipelineNode,
+    index: usize,
+    by_id: &HashMap<&str, &PipelineNode>,
+    runtime: &Arcade,
+) -> Result<Option<String>, PipelineError> {
+    if node.link.is_none() && is_logic(&node.tool_id) {
+        if index >= logic_info(&node.tool_id).outputs.len() {
+            return Err(PipelineError::MissingOutput(node.id.clone()));
+        }
+        return match node.inputs.first() {
+            Some(InputSource::Node {
+                node_id,
+                output_index,
+            }) => {
+                let source = by_id
+                    .get(node_id.as_str())
+                    .ok_or_else(|| PipelineError::UnknownStage(node_id.clone()))?;
+                resolved_output(source, *output_index, by_id, runtime)
+            }
+            _ => Ok(None),
+        };
+    }
+    node.describe(runtime)?
+        .outputs
+        .get(index)
+        .cloned()
+        .map(Some)
+        .ok_or_else(|| PipelineError::MissingOutput(node.id.clone()))
+}
+
+/// What an If block looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestField {
+    /// The file name, with its extension.
+    Name,
+    /// The extension, without the dot.
+    Extension,
+    /// The MIME type, such as `image/png`.
+    Type,
+    /// The file size, or the text length, in bytes.
+    Size,
+    /// The text itself (a file has none).
+    Text,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestOp {
+    Is,
+    IsNot,
+    Contains,
+    StartsWith,
+    EndsWith,
+    Greater,
+    Less,
+}
+
+/// An If block's test, such as `{"field": "size", "op": "greater", "value": "5 MB"}`. Text comparisons ignore case;
+/// sizes take B, KB, MB or GB (1 KB = 1024 bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Test {
+    pub field: TestField,
+    pub op: TestOp,
+    #[serde(default)]
+    pub value: String,
+}
+
+/// What a test is checked against.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Subject {
+    pub name: String,
+    pub extension: String,
+    pub mime: String,
+    pub size: u64,
+    pub text: String,
+}
+
+impl Subject {
+    fn of(runtime: &Arcade, value: &ToolValue) -> Self {
+        use arcade_contract::ValueKind;
+        let mut subject = Subject {
+            mime: value.mime.clone(),
+            ..Default::default()
+        };
+        if matches!(value.kind, ValueKind::File | ValueKind::Artifact) {
+            if let Ok(path) = runtime.grants().resolve(&value.value) {
+                subject.name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                subject.extension = path
+                    .extension()
+                    .map(|e| e.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                subject.size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            }
+        } else {
+            subject.size = value.value.len() as u64;
+            subject.text = value.value.clone();
+        }
+        subject
+    }
+}
+
+impl Test {
+    fn of(node: &PipelineNode) -> Result<Self, PipelineError> {
+        node.options
+            .get("test")
+            .cloned()
+            .and_then(|test| serde_json::from_value::<Test>(test).ok())
+            .ok_or_else(|| {
+                PipelineError::StageFailed(node.id.clone(), "the If block needs a test".into())
+            })
+    }
+
+    pub fn holds(&self, subject: &Subject) -> bool {
+        if self.field == TestField::Size {
+            let Some(limit) = parse_size(&self.value) else {
+                return false;
+            };
+            return match self.op {
+                TestOp::Is => subject.size == limit,
+                TestOp::IsNot => subject.size != limit,
+                TestOp::Greater => subject.size > limit,
+                TestOp::Less => subject.size < limit,
+                _ => false,
+            };
+        }
+        let have = match self.field {
+            TestField::Name => &subject.name,
+            TestField::Extension => &subject.extension,
+            TestField::Type => &subject.mime,
+            TestField::Text => &subject.text,
+            TestField::Size => unreachable!(),
+        }
+        .to_lowercase();
+        let want = self.value.trim().trim_start_matches('.').to_lowercase();
+        let want = if self.field == TestField::Extension {
+            want
+        } else {
+            self.value.to_lowercase()
+        };
+        match self.op {
+            TestOp::Is => have == want,
+            TestOp::IsNot => have != want,
+            TestOp::Contains => have.contains(&want),
+            TestOp::StartsWith => have.starts_with(&want),
+            TestOp::EndsWith => have.ends_with(&want),
+            TestOp::Greater | TestOp::Less => {
+                match (have.trim().parse::<f64>(), want.trim().parse::<f64>()) {
+                    (Ok(a), Ok(b)) if self.op == TestOp::Greater => a > b,
+                    (Ok(a), Ok(b)) => a < b,
+                    _ => false,
+                }
+            }
+        }
+    }
+}
+
+/// "5 MB", "500kb", "1.5 GB" or "2048" (bytes).
+pub fn parse_size(text: &str) -> Option<u64> {
+    let text = text.trim().to_lowercase();
+    let split = text
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(split);
+    let number: f64 = number.parse().ok()?;
+    let factor = match unit.trim() {
+        "" | "b" | "bytes" => 1.0,
+        "k" | "kb" | "kib" => 1024.0,
+        "m" | "mb" | "mib" => 1024.0 * 1024.0,
+        "g" | "gb" | "gib" => 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    (number >= 0.0).then_some((number * factor) as u64)
 }
 
 #[cfg(test)]
@@ -1386,5 +2112,256 @@ mod tests {
         };
 
         assert!(pipeline.validate(&runtime).is_ok());
+    }
+
+    #[test]
+    fn if_tests_names_extensions_types_sizes_and_text() {
+        let file = Subject {
+            name: "Report Q3.PDF".into(),
+            extension: "PDF".into(),
+            mime: "application/pdf".into(),
+            size: 6 * 1024 * 1024,
+            text: String::new(),
+        };
+        let test = |field, op, value: &str| Test {
+            field,
+            op,
+            value: value.into(),
+        };
+        assert!(test(TestField::Extension, TestOp::Is, ".pdf").holds(&file));
+        assert!(test(TestField::Name, TestOp::Contains, "q3").holds(&file));
+        assert!(test(TestField::Type, TestOp::StartsWith, "application/").holds(&file));
+        assert!(test(TestField::Size, TestOp::Greater, "5 MB").holds(&file));
+        assert!(!test(TestField::Size, TestOp::Less, "5mb").holds(&file));
+        assert!(!test(TestField::Size, TestOp::Greater, "five").holds(&file));
+        assert_eq!(parse_size("1.5 KB"), Some(1536));
+        assert_eq!(parse_size("2048"), Some(2048));
+        assert_eq!(parse_size("3 parsecs"), None);
+    }
+
+    #[test]
+    fn an_if_block_sends_its_input_one_way_and_skips_the_other_branch() {
+        let runtime = Arcade::in_memory().unwrap();
+        let node = |id: &str, tool: &str, inputs: Vec<InputSource>, options| PipelineNode {
+            id: id.into(),
+            link: None,
+            tool_id: tool.into(),
+            inputs,
+            options,
+        };
+        let from = |id: &str, output_index| InputSource::Node {
+            node_id: id.into(),
+            output_index,
+        };
+        let pipeline = Pipeline {
+            id: "flow".into(),
+            name: "Flow".into(),
+            version: 1,
+            nodes: vec![
+                node(
+                    "check",
+                    LOGIC_IF,
+                    vec![InputSource::External { index: 0 }],
+                    serde_json::json!({"test":{"field":"text","op":"contains","value":"urgent"}}),
+                ),
+                node(
+                    "loud",
+                    "arcade.text.case",
+                    vec![from("check", 0)],
+                    serde_json::json!({"mode":"upper"}),
+                ),
+                node(
+                    "quiet",
+                    "arcade.text.case",
+                    vec![from("check", 1)],
+                    serde_json::json!({"mode":"lower"}),
+                ),
+                node(
+                    "either",
+                    LOGIC_MERGE,
+                    vec![from("loud", 0), from("quiet", 0)],
+                    serde_json::json!({}),
+                ),
+                node(
+                    "pause",
+                    LOGIC_WAIT,
+                    vec![from("either", 0)],
+                    serde_json::json!({"seconds":0}),
+                ),
+            ],
+            output_nodes: vec!["loud".into(), "quiet".into(), "pause".into()],
+        };
+        let run = |text: &str| {
+            pipeline
+                .run(
+                    &runtime,
+                    vec![ToolValue::text(text, "text/plain")],
+                    &AtomicBool::new(false),
+                )
+                .unwrap()
+        };
+        let urgent = run("Urgent: call back");
+        assert_eq!(urgent["loud"][0].value, "URGENT: CALL BACK");
+        assert!(urgent["quiet"].is_empty());
+        assert_eq!(urgent["pause"][0].value, "URGENT: CALL BACK");
+        let calm = run("Lunch at One");
+        assert!(calm["loud"].is_empty());
+        assert_eq!(calm["quiet"][0].value, "lunch at one");
+        assert_eq!(calm["pause"][0].value, "lunch at one");
+        let mut broken = pipeline.clone();
+        broken.nodes[0].options = serde_json::json!({});
+        assert!(matches!(
+            broken.validate(&runtime),
+            Err(PipelineError::StageFailed(id, _)) if id == "check"
+        ));
+    }
+
+    #[test]
+    fn a_save_block_writes_into_its_folder_without_overwriting() {
+        let runtime = Arcade::in_memory().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let pipeline = Pipeline {
+            id: "keep".into(),
+            name: "Keep".into(),
+            version: 1,
+            nodes: vec![PipelineNode {
+                id: "save".into(),
+                link: None,
+                tool_id: LOGIC_SAVE.into(),
+                inputs: vec![InputSource::External { index: 0 }],
+                options: serde_json::json!({ "folder": folder.path() }),
+            }],
+            output_nodes: vec!["save".into()],
+        };
+        for _ in 0..2 {
+            let out = pipeline
+                .run(
+                    &runtime,
+                    vec![ToolValue::text("hello", "text/plain")],
+                    &AtomicBool::new(false),
+                )
+                .unwrap();
+            assert!(runtime.grants().resolve(&out["save"][0].value).is_ok());
+        }
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("text.txt")).unwrap(),
+            "hello"
+        );
+        assert!(folder.path().join("text (2).txt").exists());
+        let mut nowhere = pipeline.clone();
+        nowhere.nodes[0].options = serde_json::json!({ "folder": "relative" });
+        assert!(nowhere.validate(&runtime).is_err());
+    }
+
+    #[test]
+    fn file_blocks_rename_move_log_and_notify() {
+        let runtime = Arcade::in_memory().unwrap();
+        let notes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = notes.clone();
+        runtime.set_flow_actions(move |action| {
+            seen.lock().unwrap().push(action);
+            Ok(())
+        });
+        let inbox = tempfile::tempdir().unwrap();
+        let sorted = tempfile::tempdir().unwrap();
+        let log = inbox.path().join("logs").join("moved.csv");
+        let file = inbox.path().join("Scan 3.pdf");
+        std::fs::write(&file, b"%PDF-1.7").unwrap();
+        let node = |id: &str, tool: &str, from: Option<&str>, options| PipelineNode {
+            id: id.into(),
+            link: None,
+            tool_id: tool.into(),
+            inputs: vec![match from {
+                Some(node_id) => InputSource::Node {
+                    node_id: node_id.into(),
+                    output_index: 0,
+                },
+                None => InputSource::External { index: 0 },
+            }],
+            options,
+        };
+        let pipeline = Pipeline {
+            id: "tidy".into(),
+            name: "Tidy".into(),
+            version: 1,
+            nodes: vec![
+                node(
+                    "rename",
+                    LOGIC_RENAME,
+                    None,
+                    serde_json::json!({ "pattern": "invoice {name}" }),
+                ),
+                node(
+                    "move",
+                    LOGIC_MOVE,
+                    Some("rename"),
+                    serde_json::json!({ "folder": sorted.path() }),
+                ),
+                node(
+                    "log",
+                    LOGIC_APPEND,
+                    Some("move"),
+                    serde_json::json!({ "file": log, "line": "{name},{ext}" }),
+                ),
+                node(
+                    "tell",
+                    LOGIC_NOTIFY,
+                    Some("log"),
+                    serde_json::json!({ "title": "Filed", "message": "{text}" }),
+                ),
+            ],
+            output_nodes: vec!["tell".into()],
+        };
+        let start = runtime.grants().grant(&file).unwrap().as_tool_value();
+        let out = pipeline
+            .run(&runtime, vec![start], &AtomicBool::new(false))
+            .unwrap();
+        let moved = sorted.path().join("invoice Scan 3.pdf");
+        assert!(
+            moved.exists(),
+            "{:?}",
+            std::fs::read_dir(sorted.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect::<Vec<_>>()
+        );
+        assert!(!file.exists());
+        // The flow's result is published as a copy of the moved file.
+        let published = runtime.grants().resolve(&out["tell"][0].value).unwrap();
+        assert!(published.ends_with("invoice Scan 3.pdf"), "{published:?}");
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            "invoice Scan 3,pdf\n"
+        );
+        assert_eq!(
+            *notes.lock().unwrap(),
+            vec![FlowAction::Notify {
+                title: "Filed".into(),
+                message: "invoice Scan 3.pdf".into()
+            }]
+        );
+        let mut text = pipeline.clone();
+        text.nodes.truncate(1);
+        text.output_nodes = vec!["rename".into()];
+        assert!(
+            text.run(
+                &runtime,
+                vec![ToolValue::text("hi", "text/plain")],
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
+        assert_eq!(
+            file_name_from(
+                "a/b:{name}?",
+                &Facts {
+                    name: "x".into(),
+                    ext: "png".into(),
+                    text: String::new(),
+                    path: None
+                }
+            ),
+            "a-b-x-.png"
+        );
     }
 }

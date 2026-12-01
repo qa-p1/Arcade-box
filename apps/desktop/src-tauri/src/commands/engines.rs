@@ -26,7 +26,7 @@ pub(crate) fn list_providers(
 }
 
 /// Size in MB of the Tesseract download offered on this platform, if any.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn tesseract_download_size() -> Option<u32> {
     arcade_link::engines::tesseract_source().map(|source| source.size_mb)
 }
