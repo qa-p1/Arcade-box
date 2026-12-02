@@ -46,11 +46,13 @@ addEventListener('DOMContentLoaded', async () => {
       await wait(() => document.querySelector('#tool-input'), 'dashboard to Island tool handoff');
       if (!document.querySelector('h1')?.textContent.includes('Calculator')) throw new Error('Wrong tool');
       setInput(document.querySelector('#tool-input'), '6*7');
+      // The calculator updates as you type (a live page has no Run button); a tool page that runs on request needs one.
       const run = await wait(() => {
+        if (document.querySelector('.live-status')) return 'live';
         const button = document.querySelector('.run-button');
         return button && !button.disabled ? button : null;
-      }, 'enabled Run');
-      run.click();
+      }, 'a live result or an enabled Run');
+      if (run !== 'live') run.click();
       await wait(() => document.querySelector('.result-panel:not(.result-failed)')?.textContent.includes('42'), 'calculation result 42');
       await invoke('ui_check_report', { report: 'passed' });
     }
