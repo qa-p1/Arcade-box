@@ -29,6 +29,18 @@ use island::*;
 pub use link::{print_manifest, serve_oneshot};
 use tray::*;
 
+/// `eprintln!` with the local time first, for the lines that tell what the
+/// app did and when (Box's log is otherwise untimed).
+macro_rules! log_line {
+    ($($arg:tt)*) => {
+        eprintln!(
+            "{} {}",
+            chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
+            format_args!($($arg)*)
+        )
+    };
+}
+
 mod about;
 mod artifact_image;
 mod clipboard_history;
@@ -159,6 +171,21 @@ pub(crate) fn open_settings(app: &tauri::AppHandle) {
     dashboard::open(app, Some("settings"));
 }
 
+/// Runs `task` on the main thread from the event loop, never inline.
+/// `run_on_main_thread` runs a task at once when it is called on the main
+/// thread, which is where synchronous commands and WebView callbacks run, and
+/// on Windows a WebView2 created inside another WebView's callback deadlocks
+/// the UI thread (Box 1.1.0's "Open dashboard" hang). Asking from another
+/// thread queues the task for the event loop instead.
+pub(crate) fn later_on_main_thread(app: &tauri::AppHandle, task: impl FnOnce() + Send + 'static) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(error) = app.run_on_main_thread(task) {
+            eprintln!("Arcade Box: could not reach the main thread: {error}");
+        }
+    });
+}
+
 pub(crate) fn open_pipelines(app: &tauri::AppHandle) {
     dashboard::open(app, Some("pipelines"));
 }
@@ -220,6 +247,11 @@ pub fn run(args: Vec<String>) {
                     {
                         eprintln!("Arcade Box log unavailable: {error}");
                     }
+                    log_line!(
+                        "Arcade Box {} started (pid {})",
+                        env!("CARGO_PKG_VERSION"),
+                        std::process::id()
+                    );
                     for line in arcade_core::dirs::describe(&migration) {
                         eprintln!("{line}");
                     }
@@ -234,7 +266,7 @@ pub fn run(args: Vec<String>) {
             #[cfg(target_os = "linux")]
             {
                 if let Err(error) = hyprland::install_surface_rules() {
-                    eprintln!("Arcade Island compositor setup failed: {error}");
+                    log_line!("Arcade Island compositor setup failed: {error}");
                 }
             }
             #[cfg(target_os = "linux")]

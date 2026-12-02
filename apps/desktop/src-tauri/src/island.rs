@@ -76,7 +76,11 @@ pub(crate) fn apply_surface_mode(
     window
         .set_size(Size::Logical(LogicalSize::new(width, height)))
         .map_err(|error| error.to_string())?;
-    let _ = window.set_always_on_top(true);
+    // On Windows the Island is topmost only while it is shown, so a hidden
+    // (or stuck) Island never sits above other windows.
+    if cfg!(not(windows)) || window.is_visible().unwrap_or(false) {
+        let _ = window.set_always_on_top(true);
+    }
     let _ = window.set_skip_taskbar(true);
     place_surface(window);
     #[cfg(target_os = "linux")]
@@ -327,7 +331,7 @@ pub(crate) fn show_island(window: &tauri::WebviewWindow) {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if !state.ready {
                 state.pending_show = true;
-                eprintln!("Arcade Island: show waits for its page to be ready");
+                log_line!("Arcade Island: show waits for its page to be ready");
                 return;
             }
             state.generation = state.generation.wrapping_add(1);
@@ -339,12 +343,14 @@ pub(crate) fn show_island(window: &tauri::WebviewWindow) {
         let (width, height) = fit_surface_size(&island, geometry.width, geometry.height);
         let _ = island.set_size(Size::Logical(LogicalSize::new(width, height)));
         place_surface(&island);
+        #[cfg(windows)]
+        let _ = island.set_always_on_top(true);
         #[cfg(target_os = "linux")]
         let requested = stamp_user_time(&island);
         #[cfg(target_os = "linux")]
         crate::hyprland::remember_active_window();
         if let Err(error) = island.show() {
-            eprintln!("Could not show Arcade Island: {error}");
+            log_line!("Could not show Arcade Island: {error}");
             return;
         }
         #[cfg(target_os = "linux")]
@@ -402,7 +408,7 @@ pub(crate) fn toggle_island(window: &tauri::WebviewWindow) {
             if !state.ready && state.pending_show {
                 // A second press while the WebView is still loading.
                 state.pending_show = false;
-                eprintln!("Arcade Island: toggled again before its page was ready, the pending show is cancelled");
+                log_line!("Arcade Island: toggled again before its page was ready, the pending show is cancelled");
                 return;
             }
             state.hiding
@@ -433,12 +439,10 @@ pub(crate) fn with_island(
     action: impl FnOnce(&tauri::WebviewWindow) + Send + 'static,
 ) {
     let handle = app.clone();
-    if let Err(error) = app.run_on_main_thread(move || match island_window(&handle) {
+    crate::later_on_main_thread(app, move || match island_window(&handle) {
         Some(window) => action(&window),
-        None => eprintln!("Arcade Island: no window, the request is dropped"),
-    }) {
-        eprintln!("Arcade Island: could not reach the main thread: {error}");
-    }
+        None => log_line!("Arcade Island: no window, the request is dropped"),
+    });
 }
 
 /// Shows the Island, creating it if needed.
@@ -503,10 +507,10 @@ pub(crate) fn island_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWind
         .find(|window| window.label == "island")
         .cloned()
     else {
-        eprintln!("Could not create Arcade Island: the configuration has no `island` window");
+        log_line!("Could not create Arcade Island: the configuration has no `island` window");
         return None;
     };
-    eprintln!("Arcade Island: creating its WebView");
+    log_line!("Arcade Island: creating its WebView");
     {
         let mut state = ISLAND_VISIBILITY
             .lock()
@@ -520,10 +524,13 @@ pub(crate) fn island_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWind
     {
         Ok(window) => window,
         Err(error) => {
-            eprintln!("Could not create Arcade Island: {error}");
+            log_line!("Could not create Arcade Island: {error}");
             return None;
         }
     };
+    // Topmost only while shown (see `apply_surface_mode`).
+    #[cfg(windows)]
+    let _ = window.set_always_on_top(false);
     #[cfg(target_os = "linux")]
     if let Err(error) = release_webview_ipc_on_destroy(&window) {
         eprintln!("Could not attach Island WebView cleanup: {error}");
@@ -547,7 +554,7 @@ pub(crate) fn island_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWind
         _ => {}
     });
     let _ = apply_surface_mode("compact", &window, true);
-    eprintln!("Arcade Island: WebView created, it shows once its page is ready");
+    log_line!("Arcade Island: WebView created, it shows once its page is ready");
     Some(window)
 }
 
@@ -605,7 +612,7 @@ pub(crate) fn request_hide_island(
                     return;
                 }
                 if let Err(error) = finish.hide() {
-                    eprintln!("Could not hide Arcade Island: {error}");
+                    log_line!("Could not hide Arcade Island: {error}");
                     let canvas = SURFACE_GEOMETRY
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -616,6 +623,8 @@ pub(crate) fn request_hide_island(
                     );
                     state.hiding = false;
                 } else {
+                    #[cfg(windows)]
+                    let _ = finish.set_always_on_top(false);
                     let _ = finish.emit("arcade://island-hidden", ());
                     state.hiding = false;
                     drop(state);

@@ -74,8 +74,7 @@
       ],
       "privacyClass": "LOCAL",
       "inputs": [
-        "file/pdf",
-        "file/image"
+        "file/pdf"
       ],
       "outputs": [
         "file/pdf[]"
