@@ -5,6 +5,7 @@
   import { openToolInIsland } from './arcade';
   import type { JobSnapshot } from './contracts';
   import { estimateSecondsLeft, jobOutputTokens, statsText } from './job-format';
+  import { plainError } from './plain-errors';
   import { useBox } from '../box.svelte';
 
   let { job, onRetry }: { job: JobSnapshot; onRetry?: () => void } = $props();
@@ -31,7 +32,7 @@
   const failed = $derived(job.status === 'failed' || job.status === 'interrupted');
   const tone = $derived(job.status === 'succeeded' ? 'ok' : failed ? 'danger' : job.status === 'cancelled' ? '' : 'warn');
   const note = $derived(
-    job.message
+    (job.message && (failed ? plainError(job.message) : job.message))
       || (active ? (job.status === 'queued' ? 'Waiting for the job before it' : 'Working — you can close the Island')
         : job.status === 'failed' ? 'It stopped without saying why'
           : job.status === 'interrupted' ? 'Stopped when Arcade Box closed'

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { AudioPreview, ClipboardHistoryItem, ClipboardHistoryStatus, ContextSuggestion, HistoryEntry, ImageResultPreview, JobSnapshot, LoudnessReport, PastePlainStatus, Pipeline, PinWindowStatus, PluginPermissionGrant, PluginPreview, PluginSummary, ProviderInfo, ProcessInfo, SampledScreenPixel, ScreenCaptureStatus, ScreenImagePreview, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolRequest, ToolResult, ToolSummary, ToolOutput, VideoEstimate, VideoPreview } from './contracts';
+import type { AudioPreview, ClipboardHistoryItem, ClipboardHistoryStatus, ContextSuggestion, HistoryEntry, ImageResultPreview, JobSnapshot, LoudnessReport, MediaInfo, PastePlainStatus, Pipeline, PinWindowStatus, PluginPermissionGrant, PluginPreview, PluginSummary, ProviderInfo, ProcessInfo, SampledScreenPixel, ScreenCaptureStatus, ScreenImagePreview, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolRequest, ToolResult, ToolSummary, ToolOutput, VideoEstimate, VideoPreview } from './contracts';
 import type { FlowEntry, FlowSettings } from './flow-model';
 
 function isDesktopRuntime(): boolean {
@@ -100,6 +100,18 @@ export async function setAlias(alias: string, toolId: string): Promise<void> {
 export async function startJob(request: ToolRequest): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('start_job', { request });
+}
+
+/** A live tool's result as you type: no job, and a history entry only when `record` is set. */
+export async function previewTool(request: ToolRequest, record: boolean): Promise<ToolResult> {
+  requireDesktopRuntime();
+  return invoke<ToolResult>('preview_tool', { request, record });
+}
+
+/** What a media link holds (title, length, qualities, thumbnail), before anything downloads. */
+export async function mediaInfo(url: string): Promise<MediaInfo> {
+  requireDesktopRuntime();
+  return invoke<MediaInfo>('media_info', { url });
 }
 
 export async function cancelJob(jobId: string): Promise<JobSnapshot> {

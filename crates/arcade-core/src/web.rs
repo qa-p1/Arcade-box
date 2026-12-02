@@ -26,12 +26,15 @@ use std::{
     time::Duration,
 };
 
+mod media_info;
 mod page_images;
 mod snapshot;
 
 pub(crate) use snapshot::browser_available;
 mod ytdlp;
 mod ytdlp_progress;
+
+pub use media_info::{MediaInfo, media_info};
 
 const TEXT_LIMIT: u64 = 5 * 1024 * 1024;
 const PROCESS_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);

@@ -89,6 +89,13 @@ mockIPC((command, args) => {
       if (fixture.jobStatus === 'running') return { id: 'visual-job', toolId, status: 'running', progress: 0.4, result: null };
       return { id: 'visual-job', toolId, status: 'succeeded', progress: 1, result: fixture.result };
     }
+    case 'preview_tool': {
+      // A live tool's result: the typed text in upper case, enough to see the page follow the input.
+      const request = args?.request as { toolId: string; inputs: { value: string }[] };
+      const value = request.inputs.map((input) => input.value).join('\n').toUpperCase() || '42';
+      return { toolId: request.toolId, status: 'success', outputs: [{ kind: 'text', value, mime: 'text/plain' }], warnings: [], metadata: {} };
+    }
+    case 'media_info': return { title: 'A walk through the old town at night', uploader: 'Someone', durationSeconds: 754, heights: [2160, 1080, 720], approxBytes: 412_000_000, hasAudio: true };
     case 'copy_text': case 'copy_image_result': return;
     case 'image_result_preview': {
       if (!fixture.imagePreview) throw new Error('No image preview fixture supplied.');

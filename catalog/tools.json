@@ -484,7 +484,8 @@
                 "value": "page",
                 "label": "A specific page"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "pageNumber",
@@ -766,7 +767,8 @@
             "showWhen": {
               "key": "mode",
               "equals": "text"
-            }
+            },
+            "advanced": true
           },
           {
             "key": "opacity",
@@ -839,7 +841,8 @@
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "document-watermarked.pdf"
+            "placeholder": "document-watermarked.pdf",
+            "advanced": true
           }
         ]
       }
@@ -991,13 +994,15 @@
             "showWhen": {
               "key": "action",
               "equals": "protect"
-            }
+            },
+            "advanced": true
           },
           {
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "document-protected.pdf"
+            "placeholder": "document-protected.pdf",
+            "advanced": true
           }
         ]
       }
@@ -2558,7 +2563,8 @@
                 "value": "large",
                 "label": "Large"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "opacity",
@@ -2587,7 +2593,8 @@
             "showWhen": {
               "key": "mode",
               "equals": "text"
-            }
+            },
+            "advanced": true
           },
           {
             "key": "outputName",
@@ -9327,7 +9334,15 @@
             "label": "Column name or index",
             "type": "text",
             "placeholder": "Name or zero-based number",
-            "help": "Used by sort, filter, and deduplicate."
+            "help": "Used by sort, filter, and deduplicate.",
+            "showWhen": {
+              "key": "operation",
+              "oneOf": [
+                "sort",
+                "filter",
+                "deduplicate"
+              ]
+            }
           },
           {
             "key": "sortMode",
@@ -9374,14 +9389,22 @@
             "label": "Contains",
             "type": "text",
             "placeholder": "Filter value",
-            "help": "Used by Filter rows."
+            "help": "Used by Filter rows.",
+            "showWhen": {
+              "key": "operation",
+              "equals": "filter"
+            }
           },
           {
             "key": "columns",
             "label": "Columns to keep",
             "type": "text",
             "placeholder": "name, email, city",
-            "help": "Used by Select columns."
+            "help": "Used by Select columns.",
+            "showWhen": {
+              "key": "operation",
+              "equals": "select-columns"
+            }
           },
           {
             "key": "renames",
@@ -9389,7 +9412,10 @@
             "type": "text",
             "placeholder": "email = address",
             "help": "Enter one old = new mapping per line.",
-            "advanced": true
+            "showWhen": {
+              "key": "operation",
+              "equals": "rename-columns"
+            }
           },
           {
             "key": "outputName",
@@ -11332,7 +11358,8 @@
                 "value": "high",
                 "label": "High"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "scale",
@@ -11347,7 +11374,8 @@
             "key": "outputName",
             "label": "Filename",
             "type": "text",
-            "default": "qr-code"
+            "default": "qr-code",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -11479,7 +11507,8 @@
             "key": "outputName",
             "label": "Filename",
             "type": "text",
-            "default": "barcode"
+            "default": "barcode",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -11669,7 +11698,8 @@
             "key": "prefix",
             "label": "Filename prefix",
             "type": "text",
-            "default": "barcode"
+            "default": "barcode",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -12642,7 +12672,8 @@
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "Optional; generated safely when empty"
+            "placeholder": "Optional; generated safely when empty",
+            "advanced": true
           },
           {
             "key": "destinationGrant",

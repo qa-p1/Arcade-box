@@ -161,6 +161,25 @@ pub(crate) fn start_job(
     jobs.submit(request).map_err(|error| error.to_string())
 }
 
+/// A quick tool's live result while someone types: no job card and no history entry per keystroke.
+#[tauri::command(async)]
+pub(crate) fn preview_tool(
+    request: ToolRequest,
+    record: bool,
+    runtime: tauri::State<'_, Arc<Arcade>>,
+) -> Result<ToolResult, String> {
+    validate_frontend_request(&request, &runtime)?;
+    runtime
+        .preview_tool(request, record)
+        .map_err(|error| error.to_string())
+}
+
+/// The downloader's preview card: title, length, qualities and thumbnail of a media link.
+#[tauri::command(async)]
+pub(crate) fn media_info(url: String) -> Result<arcade_core::web::MediaInfo, String> {
+    arcade_core::web::media_info(&url, &std::sync::atomic::AtomicBool::new(false))
+}
+
 #[tauri::command(async)]
 pub(crate) fn cancel_job(
     job_id: String,

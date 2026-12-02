@@ -22,9 +22,40 @@
   import { useBox } from '../box.svelte';
 
   const box = useBox();
+
+  /** One status line for a screen tool: checking, ready, or not available with what to do about it. */
+  const screenState = $derived.by(() => {
+    const tool = box.selectedTool;
+    if (!tool || !box.isScreenTool(tool.id)) return null;
+    const recorder = box.isScreenRecorderTool(tool.id);
+    const status = box.screenStatus;
+    if (!status) return { state: 'checking', title: recorder ? 'Checking screen recording…' : 'Checking screen capture…', detail: '' };
+    if (recorder && !status.recordingAvailable) return { state: 'missing', title: 'Screen recording isn’t available here', detail: status.recordingMessage || box.screenRecording?.message || '' };
+    if (!recorder && !status.captureAvailable) return { state: 'missing', title: 'Screen capture isn’t available here', detail: status.message || '' };
+    if (tool.id === 'arcade.screen.ocr' && !box.screenOcrAvailable) {
+      if (!box.providersLoaded) return { state: 'checking', title: 'Checking text reading…', detail: '' };
+      return { state: 'missing', title: 'Reading text needs Tesseract', detail: 'Install Tesseract with English, or add it from Engines & dependencies.', fix: true };
+    }
+    const live = recorder && (box.screenRecording?.recording || box.screenRecording?.starting || box.screenRecording?.finalizing);
+    return { state: 'ready', title: recorder ? 'Ready to record' : 'Ready', detail: live ? box.screenRecording?.message || '' : recorder ? status.recordingMessage || '' : status.message || '' };
+  });
+
+  /** The line under a tool that takes no input: what pressing the button does. Empty when there is nothing to say. */
+  const noInputNote = $derived(
+    !box.selectedTool ? ''
+      : box.selectedTool.id === 'arcade.system.paste-plain' ? 'Hides Arcade Box and pastes your clipboard as plain text into the app you were using. The clipboard itself stays as it is.'
+        : box.isScreenRecorderTool(box.selectedTool.id) ? 'On Linux X11 the whole display is recorded; elsewhere you pick a display or window. You can close the Island and stop the recording later.'
+          : '',
+  );
+
+  function minutes(seconds: number | undefined): string {
+    if (!seconds) return '';
+    const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  }
 </script>
 {#if box.selectedTool}
-<div class="tool-view" in:fade|global={{ duration: 140 }}>
+<div class="tool-view page-{box.pageKind}" in:fade|global={{ duration: 140 }}>
   <header class="tool-header">
     <button type="button" class="btn ghost icon-only sm tool-back" onclick={box.backFromTool} aria-label="Back to search" title="Back (Esc)"><Icon name="back" size={15} /></button>
     <span class="glyph-tile sm"><Icon name={box.iconForCategory(box.selectedTool.category)} size={14} /></span>
@@ -58,6 +89,7 @@
       </div>
     </div>
   {:else}
+   <div class="tool-body">
     <div class="input-panel">
       {#if box.selectedTool.id === 'arcade.system.clipboard-history'}
         {#if box.overlaps.clipboardPick}
@@ -67,14 +99,11 @@
       {:else if box.selectedTool.id === 'arcade.utility.timer'}
         <TimerView />
       {:else}
-      {#if box.isScreenTool(box.selectedTool.id)}
-        <section class="screen-action-status" aria-label="Screen capture availability" aria-live="polite">
-          <div class="screen-status-heading"><span class="runtime-dot" class:offline={(box.isScreenRecorderTool(box.selectedTool.id) ? box.screenStatus?.recordingAvailable : box.screenStatus?.captureAvailable) === false}></span><strong>{box.isScreenRecorderTool(box.selectedTool.id) ? (box.screenStatus?.recordingAvailable ? 'Screen recording is available' : box.screenStatus ? 'Screen recording unavailable' : 'Checking screen recording') : (box.screenStatus?.captureAvailable ? 'Screen selection is available' : box.screenStatus ? 'Screen selection unavailable' : 'Checking screen capture')}</strong><span>{box.isScreenRecorderTool(box.selectedTool.id) ? box.screenRecording?.platform || box.screenStatus?.platform || 'checking' : box.screenStatus?.selectionMode || 'checking'}</span></div>
-          <p>{box.isScreenRecorderTool(box.selectedTool.id) ? (box.screenRecording?.recording || box.screenRecording?.starting || box.screenRecording?.finalizing || box.screenRecording?.message === 'Recording discarded.' ? box.screenRecording.message : box.screenStatus?.recordingMessage || box.screenRecording?.message || 'Arcade Box is checking screen recording support.') : box.screenStatus?.message || 'Arcade Box is checking your desktop’s native capture support.'}</p>
-          {#if box.selectedTool.id === 'arcade.screen.qr'}<small>Decoded destinations are shown first. Arcade Box will not open them automatically.</small>{/if}
-          {#if box.selectedTool.id === 'arcade.screen.ocr'}<small>Capture and OCR run locally. The selected image is passed through a scoped file grant.</small>{/if}
-          {#if box.selectedTool.id === 'arcade.screen.ocr' && !box.screenOcrAvailable}<p class="field-error" role="status">{box.providersLoaded ? (box.providerError || 'Screen OCR is unavailable. Install Tesseract with its English language data, or download it from Engines & dependencies.') : 'Checking local Tesseract availability…'}</p>{/if}
-          {#if box.selectedTool.id === 'arcade.screen.color'}<small>Choose a screen area, then click a pixel or use arrow keys to inspect its exact color locally.</small>{/if}
+      {#if screenState}
+        <section class="screen-action-status" data-state={screenState.state} aria-label="Screen capture availability" aria-live="polite">
+          <div class="screen-status-heading"><span class="runtime-dot" class:offline={screenState.state === 'missing'} class:checking={screenState.state === 'checking'}></span><strong>{screenState.title}</strong>{#if box.screenStatus?.platform}<span>{box.screenStatus.platform}</span>{/if}</div>
+          {#if screenState.detail}<p>{screenState.detail}</p>{/if}
+          {#if screenState.fix}<button type="button" class="btn sm" onclick={box.openEngines}><Icon name="external" size={13} /><span>Open Engines &amp; dependencies</span></button>{/if}
           {#if box.isScreenRecorderTool(box.selectedTool.id) && box.screenRecording?.recording}
             <div class="screen-recording-controls">
               <span><strong>{box.screenRecording.finalizing ? (box.screenRecording.message.toLowerCase().includes('discard') ? 'Discarding recording' : 'Saving recording') : 'Recording active'}</strong><small>{Math.floor((box.screenRecording.elapsedSeconds || 0) / 60).toString().padStart(2, '0')}:{((box.screenRecording.elapsedSeconds || 0) % 60).toString().padStart(2, '0')} elapsed · closing the Island keeps it running</small></span>
@@ -140,7 +169,7 @@
         {#if box.selectedTool.id === 'arcade.pdf.compress'}<p class="field-note">This performs lossless structural optimization. It does not reduce image quality.</p>{/if}
       {:else}
         {#if box.isScreenTool(box.selectedTool.id) || box.selectedTool.ui?.input.kind === 'none'}
-          <p class="field-note no-input-note">{box.selectedTool.id === 'arcade.system.paste-plain' ? 'Choose Paste as plain text to hide Arcade Box and send the desktop’s common plain-text paste shortcut to the previously focused app. The clipboard itself stays unchanged.' : box.isScreenRecorderTool(box.selectedTool.id) ? 'On Linux X11, Box records the full display. Wayland, Windows, and macOS use the native picker to choose a display or window. You can close Arcade Island and stop or discard the recording later.' : box.isScreenTool(box.selectedTool.id) ? 'Run this action to open your desktop’s capture picker.' : ''}</p>
+          {#if noInputNote}<p class="field-note no-input-note">{noInputNote}</p>{/if}
         {:else}
           <div class="field-label-row">
             <label for="tool-input">{box.selectedTool.ui?.version === 1 ? box.selectedTool.ui.input.label : 'Input'}</label>
@@ -148,6 +177,22 @@
           </div>
           {#if box.selectedTool.ui?.input.kind === 'url'}
             <input id="tool-input" class="tool-url-input" type="url" bind:value={box.inputText} placeholder={inputPlaceholder(box.selectedTool, box.toolOptions)} spellcheck="false" aria-keyshortcuts="Control+Enter Meta+Enter" onkeydown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); void box.submitTool(); } }} />
+            {#if box.mediaPreview}
+              {@const info = box.mediaPreview.info}
+              <div class="media-preview-card" class:loading={box.mediaPreview.loading} aria-live="polite">
+                {#if box.mediaPreview.loading}
+                  <span class="media-preview-thumb"></span><div class="media-preview-copy"><strong>Looking up the link…</strong><span>Title, length and qualities show here</span></div>
+                {:else if info}
+                  {#if info.thumbnail}<img class="media-preview-thumb" src={info.thumbnail} alt="" />{:else}<span class="media-preview-thumb"><Icon name="video" size={18} /></span>{/if}
+                  <div class="media-preview-copy">
+                    <strong title={info.title}>{info.title}</strong>
+                    <span>{[info.uploader, minutes(info.durationSeconds), info.heights.length ? `up to ${info.heights[0]}p` : info.hasAudio ? 'audio' : '', info.approxBytes ? `about ${box.formatBytes(info.approxBytes)}` : ''].filter(Boolean).join(' · ')}</span>
+                  </div>
+                {:else}
+                  <span class="media-preview-thumb"><Icon name="globe" size={18} /></span><div class="media-preview-copy"><strong>No preview for this link</strong><span>{box.mediaPreview.error}</span></div>
+                {/if}
+              </div>
+            {/if}
           {:else}
             <textarea
               id="tool-input"
@@ -187,10 +232,14 @@
       {/if}
       <div class="input-footer">
         <span class="privacy-hint"><Icon name={privacyLabel(box.selectedTool.privacyClass) === 'LOCAL' ? 'lock' : 'globe'} size={13} /> {privacyLabel(box.selectedTool.privacyClass)} · {box.privacyHintFor(box.selectedTool)}</span>
-        <button class="run-button" onclick={() => void box.submitTool()} disabled={box.running || !box.canSubmitSelectedTool() || Boolean(box.activeJob && box.jobIsActive(box.activeJob))}>
+        {#if box.liveNow}
+        <span class="live-status" role="status">{#if box.livePending}<span class="spinner"></span><span>Updating…</span>{:else}<Icon name="sparkle" size={13} /><span>Updates as you type</span>{/if}</span>
+        {:else}
+        <button class="run-button" class:run-button-big={box.pageKind === 'action'} onclick={() => void box.submitTool()} disabled={box.running || !box.canSubmitSelectedTool() || Boolean(box.activeJob && box.jobIsActive(box.activeJob))}>
           {#if box.running}<span class="spinner"></span><span>Starting</span>{:else if box.activeJob && box.jobIsActive(box.activeJob)}<span class="spinner"></span><span>In background</span>{:else}<Icon name={box.isScreenTool(box.selectedTool.id) ? 'image' : 'play'} size={15} /><span>{runLabel(box.selectedTool, box.toolOptions)}</span>{/if}
           <kbd>{box.commandKey} ↵</kbd>
         </button>
+        {/if}
       </div>
       {/if}
     </div>
@@ -208,7 +257,7 @@
       <section class="result-panel" class:result-failed={box.activeResult.status !== 'success'} class:result-stale={box.resultStale} aria-labelledby="result-heading" aria-live="off">
         {#if box.resultStale}<p class="result-stale-note" role="status">The input changed — run again for a new result.</p>{/if}
         <div class="result-heading" id="result-heading">
-          <div class="result-label"><span class="result-check"><Icon name={box.activeResult.status === 'success' ? 'check' : 'close'} size={14} /></span><div><strong>{box.activeResult.status === 'success' ? 'Done' : 'Couldn’t finish'}</strong><span>{box.activeResult.outputs.length} {box.activeResult.outputs.length === 1 ? 'result' : 'results'}</span></div></div>
+          <div class="result-label"><span class="result-check"><Icon name={box.activeResult.status === 'success' ? 'check' : 'close'} size={14} /></span><div><strong>{box.activeResult.status === 'success' ? (box.liveNow ? 'Result' : 'Done') : 'Couldn’t finish'}</strong>{#if !box.liveNow}<span>{box.activeResult.outputs.length} {box.activeResult.outputs.length === 1 ? 'result' : 'results'}</span>{/if}</div></div>
           <span class="result-mime" title="Copy result" role="status">{box.copyState === 'copied' ? 'Copied' : box.copyState === 'error' ? 'Copy failed — try again' : `${box.commandKey} Shift C`}</span>
         </div>
         <ResultActions toolId={box.selectedTool.id} outputs={box.activeResult.outputs} presets={box.selectedTool.presets} />
@@ -350,7 +399,10 @@
           <div class="result-warnings">{#each box.activeResult.warnings as warning}<span><Icon name="dots" size={13} />{warning}</span>{/each}</div>
         {/if}
       </section>
+    {:else if box.liveNow}
+      <section class="result-panel live-placeholder" aria-hidden="true"><p>{box.selectedTool.ui?.input.kind === 'none' ? 'Set the values to see the result.' : 'Type or paste to see the result here.'}</p></section>
     {/if}
+   </div>
   {/if}
   {#if !box.activeResult}<ResultActions toolId={box.selectedTool.id} presets={box.selectedTool.presets} />{/if}
   {#if isRunnable(box.selectedTool)}

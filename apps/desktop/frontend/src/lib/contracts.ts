@@ -396,3 +396,16 @@ export interface VideoEstimate {
   sampledSeconds: number;
   warnings: string[];
 }
+
+/** The downloader's preview card (arcade-core `web::MediaInfo`). */
+export interface MediaInfo {
+  title: string;
+  uploader?: string;
+  durationSeconds?: number;
+  /** Video heights on offer, highest first. Empty for an audio-only link. */
+  heights: number[];
+  approxBytes?: number;
+  hasAudio: boolean;
+  /** A `data:` URL, so nothing loads from the site. */
+  thumbnail?: string;
+}

@@ -6,10 +6,13 @@ import { onMount, tick } from 'svelte';
 import { cancelResultLinkAction, overlapState, pickPeerClipboard, watchLinkChanged, type OverlapState } from './lib/arcade';
 import type { IconName } from './lib/icon-names';
 import type { DroppedItems } from './lib/arcade';
-import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
+import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
 import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem } from './lib/standard-ui';
+import { pageKind, type PageKind } from './lib/page-kind';
+import { plainError } from './lib/plain-errors';
+import type { MediaInfo } from './lib/contracts';
 import { getContext, setContext } from 'svelte';
 import * as Format from './design/format';
 
@@ -171,6 +174,40 @@ export function createBox() {
   let loadingSearch = $state(false);
   let running = $state(false);
   let viewGeneration = $state(0);
+  // The page the open tool gets (page-kind.ts), and whether its result follows the input as it is typed.
+  const selectedPageKind = $derived<PageKind>(selectedTool ? pageKind(selectedTool) : 'form');
+  const liveNow = $derived(selectedPageKind === 'live' && Boolean(selectedTool) && !fileWorkflowActive(selectedTool!));
+  let livePending = $state(false);
+  let liveSequence = 0;
+  let liveRecordedGeneration = -1;
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (!liveNow) return;
+    const key = currentInputKey;
+    const generation = viewGeneration;
+    if (liveTimer) clearTimeout(liveTimer);
+    // At once when the tool opens, then once typing pauses.
+    liveTimer = setTimeout(() => void runLive(generation, key), resultInputKey === '' ? 0 : 220);
+    return () => { if (liveTimer) clearTimeout(liveTimer); };
+  });
+  // The downloader's preview card: what the link holds, before anything downloads.
+  let mediaPreview = $state<{ url: string; info: MediaInfo | null; error: string; loading: boolean } | null>(null);
+  let mediaSequence = 0;
+  $effect(() => {
+    const tool = selectedTool;
+    const url = inputText.trim();
+    if (!tool || selectedPageKind !== 'download' || tool.id === 'arcade.web.file-downloader' || tool.id === 'arcade.web.images') { mediaPreview = null; return; }
+    if (!/^https?:\/\/\S+\.\S+/i.test(url)) { mediaPreview = null; return; }
+    if (mediaPreview?.url === url) return;
+    const sequence = ++mediaSequence;
+    const timer = setTimeout(() => {
+      mediaPreview = { url, info: null, error: '', loading: true };
+      void mediaInfo(url)
+        .then((info) => { if (sequence === mediaSequence) mediaPreview = { url, info, error: '', loading: false }; })
+        .catch((error) => { if (sequence === mediaSequence) mediaPreview = { url, info: null, error: plainError(messageOf(error)), loading: false }; });
+    }, 500);
+    return () => clearTimeout(timer);
+  });
   let focused = $state(false);
   let selectedIndex = $state(0);
   let searchAnnouncement = $state('');
@@ -636,9 +673,9 @@ export function createBox() {
   }
 
   function messageOf(error: unknown): string {
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    return 'The local tool runtime could not complete that request.';
+    if (typeof error === 'string') return plainError(error);
+    if (error instanceof Error) return plainError(error.message);
+    return 'Box couldn’t finish that. Try again, and if it keeps happening, restart Arcade Box.';
   }
 
   function openTool(tool: ToolSummary, fromDashboard = false): void {
@@ -929,7 +966,55 @@ export function createBox() {
     }
   }
 
+  /** What a run of `tool` is given: typed text, the chosen files or folders, or nothing. */
+  function requestInputs(tool: ToolSummary, inputFolderTokens: string[]): ToolInput[] {
+    const uiInputKind = tool.ui?.version === 1 ? tool.ui.input.kind : undefined;
+    const fileMode = fileWorkflowActive(tool);
+    return tool.id === 'arcade.text.diff'
+      && !fileMode
+      ? (toolOptions.operation === 'merge' ? [diffBase, inputText, diffRight] : [inputText, diffRight]).map((value) => ({ kind: 'text' as const, value, mime: 'text/plain' }))
+      : uiInputKind === 'folder'
+      ? inputFolderTokens.map((token) => ({ kind: 'artifact', value: token, mime: 'folder/reference' }))
+      : fileMode
+        ? selectedFiles.map((file) => ({ kind: 'artifact', value: file.token, mime: fileInputMime(file) }))
+        : uiInputKind === 'none'
+          ? []
+          : [{ kind: uiInputKind === 'url' ? 'url' : 'text', value: inputText, mime: inputMime(tool) }];
+  }
+
+  /** A live tool's result for the input as it stands, without a job or a history entry per keystroke. */
+  async function runLive(generation: number, key: string): Promise<void> {
+    const tool = selectedTool;
+    if (!tool || generation !== viewGeneration) return;
+    const sequence = ++liveSequence;
+    const empty = tool.ui?.input.kind === 'text' && !inputText.trim() && !(tool.id === 'arcade.text.diff' && diffRight.trim());
+    if (empty || !canSubmitSelectedTool()) {
+      activeResult = null;
+      runError = '';
+      resultInputKey = key;
+      return;
+    }
+    livePending = true;
+    try {
+      const options = tool.ui?.version === 1 ? serializeStandardUiOptions(tool.ui, toolOptions) : { ...toolOptions };
+      // One history entry per visit to the tool, not one per keystroke.
+      const record = liveRecordedGeneration !== generation;
+      if (record) liveRecordedGeneration = generation;
+      const result = await previewTool({ toolId: tool.id, inputs: requestInputs(tool, []), options }, record);
+      if (record) recordHistory(tool.id, result.status);
+      if (sequence !== liveSequence || generation !== viewGeneration) return;
+      activeResult = result;
+      runError = '';
+      resultInputKey = key;
+    } catch (error) {
+      if (sequence === liveSequence && generation === viewGeneration) { runError = messageOf(error); resultInputKey = key; }
+    } finally {
+      if (sequence === liveSequence) livePending = false;
+    }
+  }
+
   async function submitTool(): Promise<void> {
+    if (liveNow) { if (liveTimer) clearTimeout(liveTimer); return runLive(viewGeneration, currentInputKey); }
     if (!selectedTool || !isRunnable(selectedTool) || !canSubmitSelectedTool() || running || (activeJob && jobIsActive(activeJob))) return;
     const tool = selectedTool;
     const generation = viewGeneration;
@@ -1016,18 +1101,7 @@ export function createBox() {
         }
         return;
       }
-      const uiInputKind = tool.ui?.version === 1 ? tool.ui.input.kind : undefined;
-      const fileMode = fileWorkflowActive(tool);
-      const inputs: ToolInput[] = tool.id === 'arcade.text.diff'
-        && !fileMode
-        ? (toolOptions.operation === 'merge' ? [diffBase, inputText, diffRight] : [inputText, diffRight]).map((value) => ({ kind: 'text' as const, value, mime: 'text/plain' }))
-        : uiInputKind === 'folder'
-        ? inputFolderTokens.map((token) => ({ kind: 'artifact', value: token, mime: 'folder/reference' }))
-        : fileMode
-          ? selectedFiles.map((file) => ({ kind: 'artifact', value: file.token, mime: fileInputMime(file) }))
-          : uiInputKind === 'none'
-            ? []
-            : [{ kind: uiInputKind === 'url' ? 'url' : 'text', value: inputText, mime: inputMime(tool) }];
+      const inputs = requestInputs(tool, inputFolderTokens);
       const options: Record<string, unknown> = tool.ui?.version === 1
         ? serializeStandardUiOptions(tool.ui, toolOptions)
         : { ...toolOptions };
@@ -2049,7 +2123,7 @@ export function createBox() {
     get artifactActionBusy() { return artifactActionBusy; },
     set artifactActionBusy(value) { artifactActionBusy = value; },
     get inputText() { return inputText; },
-    get resultStale() { return resultStale; },
+    get resultStale() { return resultStale && !liveNow; },
     set inputText(value) { inputText = value; },
     get diffRight() { return diffRight; },
     set diffRight(value) { diffRight = value; },
@@ -2060,6 +2134,10 @@ export function createBox() {
     get loadingSearch() { return loadingSearch; },
     set loadingSearch(value) { loadingSearch = value; },
     get running() { return running; },
+    get pageKind() { return selectedPageKind; },
+    get liveNow() { return liveNow; },
+    get livePending() { return livePending; },
+    get mediaPreview() { return mediaPreview; },
     set running(value) { running = value; },
     get viewGeneration() { return viewGeneration; },
     set viewGeneration(value) { viewGeneration = value; },
