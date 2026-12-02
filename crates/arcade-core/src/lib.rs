@@ -286,6 +286,52 @@ impl Arcade {
 
     pub fn run_tool_with_progress(
         &self,
+        request: ToolRequest,
+        cancelled: &AtomicBool,
+        progress: Arc<dyn Fn(f64) + Send + Sync>,
+    ) -> Result<ToolResult, CoreError> {
+        let tool_id = request.tool_id.clone();
+        let result = self.execute_tool(request, cancelled, progress)?;
+        self.storage.record_usage(&tool_id, &result)?;
+        Ok(result)
+    }
+
+    /// A live result while someone types: the same run, but only a quick tool that works on text on this
+    /// device and gives text back, and with no history entry per keystroke. `record` adds the one entry
+    /// the page asks for (its first result), so the tool still shows under recent tools.
+    pub fn preview_tool(
+        &self,
+        request: ToolRequest,
+        record: bool,
+    ) -> Result<ToolResult, CoreError> {
+        let previewable = self
+            .catalog
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .tools
+            .iter()
+            .find(|tool| tool.id == request.tool_id)
+            .is_some_and(catalog::is_previewable)
+            && request
+                .inputs
+                .iter()
+                .all(|input| matches!(input.kind, ValueKind::Text));
+        if !previewable {
+            return Err(CoreError::NotImplemented(format!(
+                "{} has no live result",
+                request.tool_id
+            )));
+        }
+        let tool_id = request.tool_id.clone();
+        let result = self.execute_tool(request, &AtomicBool::new(false), Arc::new(|_| {}))?;
+        if record {
+            self.storage.record_usage(&tool_id, &result)?;
+        }
+        Ok(result)
+    }
+
+    fn execute_tool(
+        &self,
         mut request: ToolRequest,
         cancelled: &AtomicBool,
         progress: Arc<dyn Fn(f64) + Send + Sync>,
@@ -379,7 +425,6 @@ impl Arcade {
                 metadata: Default::default(),
             },
         };
-        self.storage.record_usage(&manifest.id, &result)?;
         Ok(result)
     }
 

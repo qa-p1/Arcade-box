@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "app": "arcade.box",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "groups": [
     {
       "title": "Global",
@@ -25,7 +25,15 @@
         { "id": "back-to-dashboard", "title": "Back from a tool", "keys": { "default": "Alt+Left" } },
         { "id": "submit-tool", "title": "Run the selected tool", "keys": { "default": "Ctrl+Enter", "macos": "Super+Enter" } },
         { "id": "copy-result", "title": "Copy the current result", "keys": { "default": "Ctrl+Shift+C", "macos": "Shift+Super+C" } },
-        { "id": "choose-input-file", "title": "Choose an input file", "keys": { "default": "Ctrl+O", "macos": "Super+O" } }
+        { "id": "choose-input-file", "title": "Choose an input file", "keys": { "default": "Ctrl+O", "macos": "Super+O" } },
+        { "id": "open-settings", "title": "Open Settings", "keys": { "default": "Ctrl+Comma", "macos": "Super+Comma" } }
+      ]
+    },
+    {
+      "title": "Flows page",
+      "context": "flows",
+      "shortcuts": [
+        { "id": "undo-file-change", "title": "Undo the newest change a flow made to your files", "keys": { "default": "Ctrl+Z", "macos": "Super+Z" } }
       ]
     },
     {

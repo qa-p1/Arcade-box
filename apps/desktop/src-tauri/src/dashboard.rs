@@ -66,6 +66,12 @@ fn window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         .find(|window| window.label == LABEL)?
         .clone();
     READY.store(false, Ordering::SeqCst);
+    let mut config = config;
+    // The size you left it at. Only the size: a new window is centred, so it never opens off screen.
+    if let Some((width, height)) = saved_size(app) {
+        config.width = width.max(config.min_width.unwrap_or(0.0));
+        config.height = height.max(config.min_height.unwrap_or(0.0));
+    }
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
         .map(crate::in_box_folder)
         .and_then(tauri::WebviewWindowBuilder::build)
@@ -84,6 +90,7 @@ fn window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
+            save_size(&closing);
             let _ = closing.hide();
             schedule_release(&closing);
         }
@@ -91,6 +98,37 @@ fn window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         _ => {}
     });
     Some(window)
+}
+
+const SIZE_SETTING: &str = "dashboard_size";
+
+fn saved_size(app: &tauri::AppHandle) -> Option<(f64, f64)> {
+    let runtime = app.try_state::<std::sync::Arc<arcade_core::Arcade>>()?;
+    parse_size(&runtime.storage().setting(SIZE_SETTING).ok()??)
+}
+
+fn save_size(window: &tauri::WebviewWindow) {
+    if window.is_maximized().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
+        return;
+    };
+    let size = size.to_logical::<f64>(scale);
+    if let Some(runtime) = window.try_state::<std::sync::Arc<arcade_core::Arcade>>() {
+        let _ = runtime.storage().set_setting(
+            SIZE_SETTING,
+            &format!("{}x{}", size.width.round(), size.height.round()),
+        );
+    }
+}
+
+/// "1200x800" → (1200, 800), within what a screen can show.
+fn parse_size(text: &str) -> Option<(f64, f64)> {
+    let (width, height) = text.split_once('x')?;
+    let (width, height) = (width.parse::<f64>().ok()?, height.parse::<f64>().ok()?);
+    ((200.0..=8000.0).contains(&width) && (200.0..=8000.0).contains(&height))
+        .then_some((width, height))
 }
 
 /// Destroys the hidden dashboard after `RELEASE_AFTER_CLOSE` unless it was
@@ -140,4 +178,16 @@ pub(crate) fn open_island(app: tauri::AppHandle) {
 #[tauri::command]
 pub(crate) fn open_tool_in_island(app: tauri::AppHandle, tool: String, job: Option<String>) {
     crate::open_island_tool(&app, serde_json::json!({ "tool": tool, "job": job }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_size_must_be_one_a_screen_can_show() {
+        assert_eq!(parse_size("1200x800"), Some((1200.0, 800.0)));
+        assert_eq!(parse_size("10x800"), None);
+        assert_eq!(parse_size("wide"), None);
+    }
 }

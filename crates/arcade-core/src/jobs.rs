@@ -87,9 +87,37 @@ pub struct JobSnapshot {
     pub status: JobStatus,
     pub progress: Option<f64>,
     pub message: Option<String>,
+    /// What the job is working on, its steps, and how much is left, for its card in Box. Memory-only, like
+    /// `message`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<JobDetail>,
     pub result: Option<ToolResult>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// The parts of a job's progress that a person reads, kept apart so Box can lay them out (a title, the steps with
+/// the current one marked, size, speed, time left) instead of one line of text.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobDetail {
+    /// What is being processed: the video's or file's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The job's steps in order ("Video", "Audio", "Joining"); empty when it has one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
+    /// The step under way, an index into `steps`; `steps.len()` once every step is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes_per_second: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds_left: Option<u64>,
 }
 
 impl From<StoredJob> for JobSnapshot {
@@ -102,6 +130,7 @@ impl From<StoredJob> for JobSnapshot {
             progress: job.progress,
             message: (status == JobStatus::Interrupted)
                 .then(|| "This job was interrupted when Arcade Box last closed.".to_owned()),
+            detail: None,
             result: None,
             created_at: job.created_at,
             updated_at: job.updated_at,
@@ -656,6 +685,44 @@ pub fn note_handle() -> Arc<dyn Fn(&str) + Send + Sync> {
     })
 }
 
+/// [`note_handle`] for the job's [`JobDetail`]: what it works on, its steps and how much is left. Call it from the
+/// thread that reads the work's output. Sent with the next progress event, or on its own at most a few times a
+/// second.
+pub fn detail_handle() -> Arc<dyn Fn(JobDetail) + Send + Sync> {
+    let current = CURRENT.with(|current| current.borrow().clone());
+    Arc::new(move |detail| {
+        if let Some((shared, id)) = &current {
+            if let Some(shared) = shared.upgrade() {
+                publish_detail(&shared, id, detail);
+            }
+        }
+    })
+}
+
+fn publish_detail(shared: &Shared, id: &str, detail: JobDetail) {
+    let snapshot = {
+        let mut state = lock_state(shared);
+        let Some(entry) = state.jobs.get_mut(id) else {
+            return;
+        };
+        if entry.snapshot.status != JobStatus::Running
+            || entry.snapshot.detail.as_ref() == Some(&detail)
+        {
+            return;
+        }
+        // A new step is worth showing at once; a byte count can wait for the next event.
+        let new_step = entry.snapshot.detail.as_ref().map(|d| (d.step, &d.steps))
+            != Some((detail.step, &detail.steps));
+        entry.snapshot.detail = Some(detail);
+        if !new_step && entry.last_progress_event.elapsed() < PROGRESS_EVENT_INTERVAL {
+            return;
+        }
+        entry.last_progress_event = Instant::now();
+        entry.snapshot.clone()
+    };
+    emit_update(shared, snapshot);
+}
+
 fn publish_note(shared: &Shared, id: &str, message: &str) {
     let snapshot = {
         let mut state = lock_state(shared);
@@ -738,6 +805,16 @@ fn finish_job(
     let Some(entry) = state.jobs.get_mut(id) else {
         return;
     };
+    let succeeded = matches!(&execution, Ok(Ok(result)) if result.status == ResultStatus::Success);
+    if let Some(detail) = entry.snapshot.detail.as_mut() {
+        // Speed and time left mean nothing once it stops; a finished job has done every step.
+        detail.bytes_per_second = None;
+        detail.seconds_left = None;
+        if succeeded {
+            detail.step = Some(detail.steps.len());
+            detail.done_bytes = detail.total_bytes.or(detail.done_bytes);
+        }
+    }
 
     match execution {
         // If cancellation raced after the tool had already produced a

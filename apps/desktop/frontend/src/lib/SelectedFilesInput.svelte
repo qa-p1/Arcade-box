@@ -93,6 +93,6 @@
 
 <button type="button" class="file-picker-button granted-file-picker" disabled={disabled || atLimit} onclick={onAdd}>
   <span class="file-picker-icon"><Icon name={files.length && multiple ? 'plus' : 'file'} size={17} /></span>
-  <span><strong>{atLimit ? 'File limit reached' : files.length ? (multiple ? `Add ${label}` : `Replace ${label}`) : `Choose ${label}`}</strong><small>{files.length ? `${files.length} selected${maxItems ? ` · ${atLimit ? `maximum ${maxItems}` : `up to ${maxItems}`}` : ''}` : 'Open file picker'}</small></span>
+  <span><strong>{atLimit ? 'File limit reached' : files.length ? (multiple ? `Add ${label}` : `Replace ${label}`) : `Choose ${label}`}</strong><small>{files.length ? `${files.length} selected${maxItems ? ` · ${atLimit ? `maximum ${maxItems}` : `up to ${maxItems}`}` : ''}` : 'Or drop files here'}</small></span>
   <Icon name="arrow" size={15} />
 </button>

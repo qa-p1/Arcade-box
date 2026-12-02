@@ -26,12 +26,15 @@ use std::{
     time::Duration,
 };
 
+mod media_info;
 mod page_images;
 mod snapshot;
 
 pub(crate) use snapshot::browser_available;
 mod ytdlp;
 mod ytdlp_progress;
+
+pub use media_info::{MediaInfo, media_info};
 
 const TEXT_LIMIT: u64 = 5 * 1024 * 1024;
 const PROCESS_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
@@ -869,11 +872,20 @@ pub(super) fn run_with_ytdlp_progress(
     let tracker = std::sync::Mutex::new(ytdlp_progress::Tracker::new());
     // yt-dlp's output is read on another thread, so the job's note goes along.
     let note = crate::jobs::note_handle();
+    let detail = crate::jobs::detail_handle();
     process::run_with_stdout_lines(
         &spec,
         cancelled,
         Arc::new(move |line| {
-            let update = tracker.lock().unwrap_or_else(|e| e.into_inner()).line(line);
+            let (update, card) = {
+                let mut tracker = tracker.lock().unwrap_or_else(|e| e.into_inner());
+                let update = tracker.line(line);
+                let card = update.is_some().then(|| tracker.detail());
+                (update, card)
+            };
+            if let Some(card) = card {
+                detail(card);
+            }
             match update {
                 Some(ytdlp_progress::Update::Fraction(fraction, text)) => {
                     note(&text);

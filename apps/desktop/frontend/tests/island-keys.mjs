@@ -40,8 +40,9 @@ const scenarios = {
       fixture.result = result;
       fixture.jobStatus = 'running';
     }, RESULT);
-    await openTool(page, 'calculator');
-    await page.locator('.tool-view textarea, .tool-view input[type="text"]').first().fill('6*7').catch(() => {});
+    // A tool that runs as a job: the calculator updates as you type and starts none.
+    await openTool(page, 'web request');
+    await page.locator('.tool-view textarea, .tool-view input[type="text"]').first().fill('https://example.com').catch(() => {});
     await page.keyboard.press('Control+Enter');
     await sleep(300);
     await page.evaluate(() => { window.__arcadeFixture.jobs = [{ id: 'visual-job', toolId: 'arcade.convert.calculator', status: 'running', progress: 0.4, result: null }]; });

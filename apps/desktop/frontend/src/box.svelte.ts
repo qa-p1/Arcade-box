@@ -5,10 +5,14 @@ import { announceTheme, copyText, currentSurface, dashboardReady, openDashboard,
 import { onMount, tick } from 'svelte';
 import { cancelResultLinkAction, overlapState, pickPeerClipboard, watchLinkChanged, type OverlapState } from './lib/arcade';
 import type { IconName } from './lib/icon-names';
-import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
+import type { DroppedItems } from './lib/arcade';
+import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
 import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem } from './lib/standard-ui';
+import { pageKind, type PageKind } from './lib/page-kind';
+import { plainError } from './lib/plain-errors';
+import type { MediaInfo } from './lib/contracts';
 import { getContext, setContext } from 'svelte';
 import * as Format from './design/format';
 
@@ -140,6 +144,12 @@ export function createBox() {
   let outputPage = $state(0);
   const fileOutputs = $derived(activeResult?.outputs.filter((output) => output.kind === 'artifact' || output.kind === 'file') ?? []);
   $effect(() => { activeResult; outputPage = 0; });
+  // Saved once the page you left has been restored, so the first page shown doesn't overwrite it.
+  let dashboardPageRestored = $state(false);
+  $effect(() => {
+    const page = catalogMode;
+    if (surface === 'dashboard' && dashboardPageRestored && hasDesktopBridge()) void setPreference('dashboard_page', page).catch(() => {});
+  });
   // Opening Engines is when the user looks at their providers: re-check them all.
   $effect(() => {
     if (catalogMode !== 'engines') return;
@@ -148,6 +158,10 @@ export function createBox() {
   });
   let toolOptions = $state<Record<string, string>>({});
   let selectedFiles = $state<SelectedFile[]>([]);
+  // Something is being dragged over the window, and files dropped while no tool was open, for the tool picked next.
+  let dragOver = $state(false);
+  let droppedFiles = $state<SelectedFile[]>([]);
+  let dropNotice = $state('');
   let selectedInputFolders = $state<SelectedDirectory[]>([]);
   let textInputMode = $state<'text' | 'file'>('text');
   let fileSelectionError = $state('');
@@ -166,6 +180,40 @@ export function createBox() {
   let loadingSearch = $state(false);
   let running = $state(false);
   let viewGeneration = $state(0);
+  // The page the open tool gets (page-kind.ts), and whether its result follows the input as it is typed.
+  const selectedPageKind = $derived<PageKind>(selectedTool ? pageKind(selectedTool) : 'form');
+  const liveNow = $derived(selectedPageKind === 'live' && Boolean(selectedTool) && !fileWorkflowActive(selectedTool!));
+  let livePending = $state(false);
+  let liveSequence = 0;
+  let liveRecordedGeneration = -1;
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (!liveNow) return;
+    const key = currentInputKey;
+    const generation = viewGeneration;
+    if (liveTimer) clearTimeout(liveTimer);
+    // At once when the tool opens, then once typing pauses.
+    liveTimer = setTimeout(() => void runLive(generation, key), resultInputKey === '' ? 0 : 220);
+    return () => { if (liveTimer) clearTimeout(liveTimer); };
+  });
+  // The downloader's preview card: what the link holds, before anything downloads.
+  let mediaPreview = $state<{ url: string; info: MediaInfo | null; error: string; loading: boolean } | null>(null);
+  let mediaSequence = 0;
+  $effect(() => {
+    const tool = selectedTool;
+    const url = inputText.trim();
+    if (!tool || selectedPageKind !== 'download' || tool.id === 'arcade.web.file-downloader' || tool.id === 'arcade.web.images') { mediaPreview = null; return; }
+    if (!/^https?:\/\/\S+\.\S+/i.test(url)) { mediaPreview = null; return; }
+    if (mediaPreview?.url === url) return;
+    const sequence = ++mediaSequence;
+    const timer = setTimeout(() => {
+      mediaPreview = { url, info: null, error: '', loading: true };
+      void mediaInfo(url)
+        .then((info) => { if (sequence === mediaSequence) mediaPreview = { url, info, error: '', loading: false }; })
+        .catch((error) => { if (sequence === mediaSequence) mediaPreview = { url, info: null, error: plainError(messageOf(error)), loading: false }; });
+    }, 500);
+    return () => clearTimeout(timer);
+  });
   let focused = $state(false);
   let selectedIndex = $state(0);
   let searchAnnouncement = $state('');
@@ -207,7 +255,13 @@ export function createBox() {
   // The empty Island offers what is on the clipboard first, then favourites, then tools used lately.
   const runnableContextSuggestions = $derived.by((): QuickSuggestion[] => {
     const runnable = (toolId: string) => { const tool = toolById.get(toolId); return Boolean(tool && isRunnable(tool)); };
-    const rows: QuickSuggestion[] = contextSuggestions.filter((suggestion) => runnable(suggestion.toolId)).map((suggestion) => ({ ...suggestion, group: 'clipboard' }));
+    // Files dropped on the empty Island: the tools that take all of them come first.
+    const forDrop: QuickSuggestion[] = droppedFiles.length
+      ? tools.filter((tool) => isRunnable(tool) && usesFileInput(tool) && droppedFiles.every((file) => acceptsSelectedFile(tool, file))
+        && (droppedFiles.length === 1 || fileList(tool).multiple)).slice(0, 8)
+        .map((tool) => ({ toolId: tool.id, reason: tool.description, group: 'dropped' as const }))
+      : [];
+    const rows: QuickSuggestion[] = [...forDrop, ...contextSuggestions.filter((suggestion) => runnable(suggestion.toolId)).map((suggestion) => ({ ...suggestion, group: 'clipboard' as const }))];
     const shown = new Set(rows.map((row) => row.toolId));
     for (const toolId of favorites.filter((id) => runnable(id) && !shown.has(id)).slice(0, 4)) {
       rows.push({ toolId, reason: 'Favorite', group: 'favorite' });
@@ -442,12 +496,15 @@ export function createBox() {
       if (!selectedTool) void tick().then(() => searchInput?.focus());
     }).then((unlisten) => { if (disposed) unlisten(); else stopWatchingFocus = unlisten; });
     void watchJobUpdates(acceptJobSnapshot).then((unlisten) => { if (disposed) unlisten(); else stopWatchingJobs = unlisten; });
+    let stopDrops = () => {};
+    if (surface !== 'dashboard') void watchFileDrops((over) => { dragOver = over; }, acceptDroppedItems).then((stop) => { if (disposed) stop(); else stopDrops = stop; });
     let stopPeers = () => {};
     void watchLinkChanged(() => void refreshPeerState()).then((stop) => { if (disposed) stop(); else stopPeers = stop; });
     void watchShortcutStatus(acceptShortcutStatus).then((unlisten) => { if (disposed) unlisten(); else stopWatchingShortcut = unlisten; });
     return () => {
       stopWatchingFocus();
       stopPeers();
+      stopDrops();
       if (peerRequestId) void cancelResultLinkAction(peerRequestId);
       disposed = true;
       stopWatchingShown();
@@ -509,6 +566,13 @@ export function createBox() {
       // Optional providers and desktop portals must not hold up search or onboarding.
       void listProviders().then((items) => { providers = items; providersLoaded = true; providerError = ''; })
         .catch((error) => { providerError = messageOf(error); });
+      // The dashboard reopens on the page you left, unless it was opened for a page.
+      if (surface === 'dashboard') {
+        void getPreference('dashboard_page')
+          .then((page) => { if (page && catalogMode === 'all' && !dashboardQuery) showPage(page); })
+          .catch(() => {})
+          .finally(() => { dashboardPageRestored = true; });
+      }
       void refreshPeerState();
       void screenRecordingStatus().then((status) => { screenRecording = status; }).catch(() => {});
       void pastePlainStatus().then((status) => { plainPasteStatus = status; }).catch(() => {});
@@ -622,9 +686,9 @@ export function createBox() {
   }
 
   function messageOf(error: unknown): string {
-    if (typeof error === 'string') return error;
-    if (error instanceof Error) return error.message;
-    return 'The local tool runtime could not complete that request.';
+    if (typeof error === 'string') return plainError(error);
+    if (error instanceof Error) return plainError(error.message);
+    return 'Box couldn’t finish that. Try again, and if it keeps happening, restart Arcade Box.';
   }
 
   function openTool(tool: ToolSummary, fromDashboard = false): void {
@@ -646,6 +710,12 @@ export function createBox() {
     selectedFiles = [];
     selectedInputFolders = [];
     textInputMode = 'text';
+    if (droppedFiles.length && usesFileInput(tool) && droppedFiles.every((file) => acceptsSelectedFile(tool, file))) {
+      selectedFiles = fileList(tool).multiple || droppedFiles.length === 1 ? droppedFiles : [];
+      if (hasTextFileSwitch(tool)) textInputMode = 'file';
+    }
+    droppedFiles = [];
+    dropNotice = '';
     if (!pendingLink) inputText = clipboardInputFor(tool.id);
     fileSelectionError = '';
     screenCaptureBusy = false;
@@ -822,6 +892,13 @@ export function createBox() {
   function handleWindowKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
     const command = event.metaKey || event.ctrlKey;
+    // ⌘, opens Settings, as in every Arcade app.
+    if (command && event.key === ',') {
+      event.preventDefault();
+      if (surface === 'dashboard') showPage('settings');
+      else void openDashboard('settings').catch((error) => (catalogError = messageOf(error)));
+      return;
+    }
     if (surface === 'dashboard') {
       // A normal window: Esc doesn't close it; ⌘K and / go to the catalog search.
       if ((command && event.key.toLowerCase() === 'k') || (event.key === '/' && !isEditableTarget(event.target))) {
@@ -909,7 +986,55 @@ export function createBox() {
     }
   }
 
+  /** What a run of `tool` is given: typed text, the chosen files or folders, or nothing. */
+  function requestInputs(tool: ToolSummary, inputFolderTokens: string[]): ToolInput[] {
+    const uiInputKind = tool.ui?.version === 1 ? tool.ui.input.kind : undefined;
+    const fileMode = fileWorkflowActive(tool);
+    return tool.id === 'arcade.text.diff'
+      && !fileMode
+      ? (toolOptions.operation === 'merge' ? [diffBase, inputText, diffRight] : [inputText, diffRight]).map((value) => ({ kind: 'text' as const, value, mime: 'text/plain' }))
+      : uiInputKind === 'folder'
+      ? inputFolderTokens.map((token) => ({ kind: 'artifact', value: token, mime: 'folder/reference' }))
+      : fileMode
+        ? selectedFiles.map((file) => ({ kind: 'artifact', value: file.token, mime: fileInputMime(file) }))
+        : uiInputKind === 'none'
+          ? []
+          : [{ kind: uiInputKind === 'url' ? 'url' : 'text', value: inputText, mime: inputMime(tool) }];
+  }
+
+  /** A live tool's result for the input as it stands, without a job or a history entry per keystroke. */
+  async function runLive(generation: number, key: string): Promise<void> {
+    const tool = selectedTool;
+    if (!tool || generation !== viewGeneration) return;
+    const sequence = ++liveSequence;
+    const empty = tool.ui?.input.kind === 'text' && !inputText.trim() && !(tool.id === 'arcade.text.diff' && diffRight.trim());
+    if (empty || !canSubmitSelectedTool()) {
+      activeResult = null;
+      runError = '';
+      resultInputKey = key;
+      return;
+    }
+    livePending = true;
+    try {
+      const options = tool.ui?.version === 1 ? serializeStandardUiOptions(tool.ui, toolOptions) : { ...toolOptions };
+      // One history entry per visit to the tool, not one per keystroke.
+      const record = liveRecordedGeneration !== generation;
+      if (record) liveRecordedGeneration = generation;
+      const result = await previewTool({ toolId: tool.id, inputs: requestInputs(tool, []), options }, record);
+      if (record) recordHistory(tool.id, result.status);
+      if (sequence !== liveSequence || generation !== viewGeneration) return;
+      activeResult = result;
+      runError = '';
+      resultInputKey = key;
+    } catch (error) {
+      if (sequence === liveSequence && generation === viewGeneration) { runError = messageOf(error); resultInputKey = key; }
+    } finally {
+      if (sequence === liveSequence) livePending = false;
+    }
+  }
+
   async function submitTool(): Promise<void> {
+    if (liveNow) { if (liveTimer) clearTimeout(liveTimer); return runLive(viewGeneration, currentInputKey); }
     if (!selectedTool || !isRunnable(selectedTool) || !canSubmitSelectedTool() || running || (activeJob && jobIsActive(activeJob))) return;
     const tool = selectedTool;
     const generation = viewGeneration;
@@ -996,18 +1121,7 @@ export function createBox() {
         }
         return;
       }
-      const uiInputKind = tool.ui?.version === 1 ? tool.ui.input.kind : undefined;
-      const fileMode = fileWorkflowActive(tool);
-      const inputs: ToolInput[] = tool.id === 'arcade.text.diff'
-        && !fileMode
-        ? (toolOptions.operation === 'merge' ? [diffBase, inputText, diffRight] : [inputText, diffRight]).map((value) => ({ kind: 'text' as const, value, mime: 'text/plain' }))
-        : uiInputKind === 'folder'
-        ? inputFolderTokens.map((token) => ({ kind: 'artifact', value: token, mime: 'folder/reference' }))
-        : fileMode
-          ? selectedFiles.map((file) => ({ kind: 'artifact', value: file.token, mime: fileInputMime(file) }))
-          : uiInputKind === 'none'
-            ? []
-            : [{ kind: uiInputKind === 'url' ? 'url' : 'text', value: inputText, mime: inputMime(tool) }];
+      const inputs = requestInputs(tool, inputFolderTokens);
       const options: Record<string, unknown> = tool.ui?.version === 1
         ? serializeStandardUiOptions(tool.ui, toolOptions)
         : { ...toolOptions };
@@ -1526,6 +1640,37 @@ export function createBox() {
     return toolId === 'arcade.screen.recorder';
   }
 
+  /** Files or folders dropped on the Island: into the open tool, or held for the tool picked next. */
+  function acceptDroppedItems(items: DroppedItems): void {
+    dragOver = false;
+    const skipped = items.skipped ? ` ${items.skipped === 1 ? 'One item' : `${items.skipped} items`} couldn't be read.` : '';
+    const tool = selectedTool;
+    if (tool && !(activeJob && jobIsActive(activeJob)) && !running) {
+      if (tool.ui?.input.kind === 'folder') {
+        const add = inputFolderSelectionHandler(viewGeneration, tool.id);
+        for (const folder of items.folders) add(folder);
+        if (items.files.length) fileSelectionError = `${tool.name} works on folders. Drop a folder instead.${skipped}`;
+        return;
+      }
+      if (usesFileInput(tool)) {
+        if (hasTextFileSwitch(tool)) textInputMode = 'file';
+        if (items.files.length) addInputFiles(tool, items.files);
+        else fileSelectionError = `${tool.name} works on files. Drop a file instead.${skipped}`;
+        if (skipped && !fileSelectionError) fileSelectionError = skipped.trim();
+        return;
+      }
+      fileSelectionError = `${tool.name} doesn't take files. Go back to search to see the tools that do.`;
+      return;
+    }
+    if (tool) return;
+    droppedFiles = items.files;
+    query = '';
+    const names = items.files.map((file) => file.name);
+    dropNotice = items.files.length
+      ? `${names.length === 1 ? names[0] : `${names.length} files`} — pick what to do with ${names.length === 1 ? 'it' : 'them'}.${skipped}`
+      : items.folders.length ? 'Folders work with Duplicate File Finder and Disk / Folder Size Analyzer: open one, then drop the folder on it.' : `Nothing Box can open was dropped.${skipped}`;
+  }
+
   async function chooseInputFile(): Promise<void> {
     const tool = selectedTool;
     if (!tool) return;
@@ -1534,6 +1679,15 @@ export function createBox() {
     try {
       const chosen = await selectFiles();
       if (generation !== viewGeneration || selectedTool?.id !== tool.id) return;
+      addInputFiles(tool, chosen);
+    } catch (error) {
+      if (generation === viewGeneration && selectedTool?.id === tool.id) fileSelectionError = messageOf(error);
+    }
+  }
+
+  /** Adds files the person picked or dropped to the open tool, keeping its rules (how many, which kinds). */
+  function addInputFiles(tool: ToolSummary, chosen: SelectedFile[]): void {
+    {
       if (chosen.length === 0) return;
       if (tool.id === 'arcade.pdf.watermark') {
         const candidates = [...selectedFiles, ...chosen.filter((file) => !selectedFiles.some((existing) => existing.token === file.token))];
@@ -1587,8 +1741,6 @@ export function createBox() {
         return;
       }
       selectedFiles = chosen;
-    } catch (error) {
-      if (generation === viewGeneration && selectedTool?.id === tool.id) fileSelectionError = messageOf(error);
     }
   }
 
@@ -1920,6 +2072,10 @@ export function createBox() {
     set providersLoaded(value) { providersLoaded = value; },
     get providerCapabilities() { return providerCapabilities; },
     get screenOcrAvailable() { return screenOcrAvailable; },
+    get dragOver() { return dragOver; },
+    get droppedFiles() { return droppedFiles; },
+    get dropNotice() { return dropNotice; },
+    clearDropped() { droppedFiles = []; dropNotice = ''; },
     get backgroundJobs() { return backgroundJobs; },
     set backgroundJobs(value) { backgroundJobs = value; },
     get screenStatus() { return screenStatus; },
@@ -1987,7 +2143,7 @@ export function createBox() {
     get artifactActionBusy() { return artifactActionBusy; },
     set artifactActionBusy(value) { artifactActionBusy = value; },
     get inputText() { return inputText; },
-    get resultStale() { return resultStale; },
+    get resultStale() { return resultStale && !liveNow; },
     set inputText(value) { inputText = value; },
     get diffRight() { return diffRight; },
     set diffRight(value) { diffRight = value; },
@@ -1998,6 +2154,10 @@ export function createBox() {
     get loadingSearch() { return loadingSearch; },
     set loadingSearch(value) { loadingSearch = value; },
     get running() { return running; },
+    get pageKind() { return selectedPageKind; },
+    get liveNow() { return liveNow; },
+    get livePending() { return livePending; },
+    get mediaPreview() { return mediaPreview; },
     set running(value) { running = value; },
     get viewGeneration() { return viewGeneration; },
     set viewGeneration(value) { viewGeneration = value; },

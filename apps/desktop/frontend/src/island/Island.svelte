@@ -19,4 +19,7 @@
 
   <IslandFooter />
   </div>
+  {#if box.dragOver}
+    <div class="drop-overlay" aria-hidden="true"><span>{box.selectedTool ? `Drop to add to ${box.selectedTool.name}` : 'Drop a file to see what Box can do with it'}</span></div>
+  {/if}
 </section>

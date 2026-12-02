@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "purpose": "Locked third-party dependency inventory; human license and notice review remains required",
-  "packageCount": 1042,
+  "packageCount": 1054,
   "unresolvedLicenseMetadata": [],
   "packages": [
     {
@@ -307,11 +307,11 @@
     {
       "ecosystem": "cargo",
       "name": "arcade-link",
-      "version": "1.1.4",
+      "version": "1.2.0",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
       "repository": "https://github.com/qa-p1/Arcade-link",
-      "source": "git+https://github.com/qa-p1/Arcade-Link?tag=v1.1.4#e60ac395a905da311ac59a091add2602f2f61067",
+      "source": "git+https://github.com/qa-p1/Arcade-Link?tag=v1.2.0#b6958325eeae73200b4c9693e4ec3967a90055b7",
       "checksum": null
     },
     {
@@ -1377,6 +1377,16 @@
     {
       "ecosystem": "cargo",
       "name": "core-graphics",
+      "version": "0.24.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/servo/core-foundation-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "fa95a34622365fa5bbf40b20b75dba8dfa8c94c734aea8ac9a5ca38af14316f1"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "core-graphics",
       "version": "0.25.0",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
@@ -2003,6 +2013,16 @@
       "repository": "https://github.com/rust-windowing/winit",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "checksum": "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "drag",
+      "version": "2.1.1",
+      "license": "Apache-2.0 OR MIT",
+      "licenseFile": null,
+      "repository": null,
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "7e90b4a25ace5ce0561534b073943594cbcd21af936e64d09aec444568411f8c"
     },
     {
       "ecosystem": "cargo",
@@ -4593,6 +4613,16 @@
       "repository": "https://github.com/madsmtm/objc2",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "checksum": "0cde0dfb48d25d2b4862161a4d5fcc0e3c24367869ad306b0c9ec0073bfed92d"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "objc2-core-video",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "licenseFile": null,
+      "repository": "https://github.com/madsmtm/objc2",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "d425caf1df73233f29fd8a5c3e5edbc30d2d4307870f802d18f00d83dc5141a6"
     },
     {
       "ecosystem": "cargo",
@@ -8177,6 +8207,16 @@
     {
       "ecosystem": "cargo",
       "name": "windows",
+      "version": "0.52.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "e48a53791691ab099e5e2ad123536d0fff50652600abaf43bbf952894110d0be"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows",
       "version": "0.61.3",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
@@ -8227,6 +8267,26 @@
     {
       "ecosystem": "cargo",
       "name": "windows-core",
+      "version": "0.52.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "33ab640c8d7e35bf8ba19b884ba838ceb4fba93a4e8c65a9059d08afcfc683d9"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-core",
+      "version": "0.58.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "6ba6d44ec8c2591c134257ce647b7ea6b20335bf6379a27dac5f1641fcf59f99"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-core",
       "version": "0.61.2",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
@@ -8267,12 +8327,52 @@
     {
       "ecosystem": "cargo",
       "name": "windows-implement",
+      "version": "0.52.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "12168c33176773b86799be25e2a2ba07c7aab9968b37541f1094dbd7a60c8946"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-implement",
+      "version": "0.58.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "2bbd5b46c938e506ecbce286b6628a02171d56153ba733b6c741fc627ec9579b"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-implement",
       "version": "0.60.2",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
       "repository": "https://github.com/microsoft/windows-rs",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "checksum": "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-interface",
+      "version": "0.52.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "9d8dc32e0095a7eeccebd0e3f09e9509365ecb3fc6ac4d6f5f14a3f6392942d1"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-interface",
+      "version": "0.58.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "053c4c462dc91d3b1504c6fe5a726dd15e216ba718e84a0e46a88fbe5ded3515"
     },
     {
       "ecosystem": "cargo",
@@ -8327,6 +8427,16 @@
     {
       "ecosystem": "cargo",
       "name": "windows-result",
+      "version": "0.2.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "1d1043d8214f791817bab27572aaa8af63732e11bf84aa21a45a78d6c317ae0e"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-result",
       "version": "0.3.4",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
@@ -8343,6 +8453,16 @@
       "repository": "https://github.com/microsoft/windows-rs",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "checksum": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "windows-strings",
+      "version": "0.1.0",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": null,
+      "repository": "https://github.com/microsoft/windows-rs",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "4cd9b125c486025df0eabcb585e62173c6c9eddcec5d117d3b6e8c30e2ee4d10"
     },
     {
       "ecosystem": "cargo",

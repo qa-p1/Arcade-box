@@ -53,7 +53,8 @@
       <h2>No tools match “{box.dashboardQuery.trim()}”</h2><p>Try another word, or clear the search.</p>
       <div class="btn-group"><button type="button" class="btn" onclick={() => { box.dashboardQuery = ''; }}>Clear search</button></div>
     {:else if box.catalogMode === 'favorites'}
-      <h2>No favorites yet</h2><p>Star a tool to keep it here.</p>
+      <h2>No favorites yet</h2><p>Star a tool (☆ on its card or page) to keep it here, one click away.</p>
+      <div class="btn-group"><button type="button" class="btn" onclick={() => { box.catalogMode = 'all'; box.categoryFilter = 'All tools'; }}>Browse tools</button></div>
     {:else if box.catalogMode === 'recent'}
       <h2>Nothing used yet</h2><p>Tools you run from the Island show up here.</p>
       <div class="btn-group"><button type="button" class="btn" onclick={() => { box.catalogMode = 'all'; box.categoryFilter = 'All tools'; }}>Browse tools</button></div>

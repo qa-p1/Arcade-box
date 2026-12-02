@@ -268,9 +268,22 @@ export interface JobSnapshot {
   status: JobStatus;
   progress: number | null;
   message: string | null;
+  /** What the job works on, its steps and how much is left, when the tool can say (downloads, conversions). */
+  detail?: JobDetail;
   result: ToolResult | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface JobDetail {
+  title?: string;
+  steps?: string[];
+  /** Index into `steps`; `steps.length` once every step is done. */
+  step?: number;
+  doneBytes?: number;
+  totalBytes?: number;
+  bytesPerSecond?: number;
+  secondsLeft?: number;
 }
 
 export interface ShortcutStatus {
@@ -311,7 +324,7 @@ export interface ContextSuggestion {
 
 /** A row in the empty Island: something on the clipboard, a favourite, or a tool used lately. */
 export interface QuickSuggestion extends ContextSuggestion {
-  group: 'clipboard' | 'favorite' | 'recent';
+  group: 'dropped' | 'clipboard' | 'favorite' | 'recent';
 }
 
 
@@ -382,4 +395,17 @@ export interface VideoEstimate {
   method: 'target' | 'sample';
   sampledSeconds: number;
   warnings: string[];
+}
+
+/** The downloader's preview card (arcade-core `web::MediaInfo`). */
+export interface MediaInfo {
+  title: string;
+  uploader?: string;
+  durationSeconds?: number;
+  /** Video heights on offer, highest first. Empty for an audio-only link. */
+  heights: number[];
+  approxBytes?: number;
+  hasAudio: boolean;
+  /** A `data:` URL, so nothing loads from the site. */
+  thumbnail?: string;
 }

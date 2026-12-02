@@ -28,7 +28,9 @@ export type Trigger =
   | { kind: 'folder'; path: string; pattern: string }
   | { kind: 'schedule'; every: Every }
   | { kind: 'clipboard'; contains: string }
-  | { kind: 'startup' };
+  | { kind: 'startup' }
+  /** Another Arcade app announced `event` (Link app.event), such as Lens capturing text. */
+  | { kind: 'app_event'; app: string; event: string; title: string };
 
 export interface FlowRun { at: number; ok: boolean; message: string; trigger: string }
 
@@ -120,6 +122,7 @@ export function describeTrigger(trigger: Trigger): string {
     case 'folder': return `New ${trigger.pattern.trim() ? `${trigger.pattern.trim()} ` : ''}file in ${folderName(trigger.path)}`;
     case 'clipboard': return trigger.contains.trim() ? `Copied text containing “${trigger.contains.trim()}”` : 'Copied text';
     case 'startup': return 'When Box starts';
+    case 'app_event': return trigger.title ? `When ${trigger.title.charAt(0).toLowerCase()}${trigger.title.slice(1)}` : `When ${trigger.app.replace(/^arcade\./, '')} sends ${trigger.event}`;
     case 'schedule': {
       const every = trigger.every;
       if (every.unit === 'minutes') return every.n === 1 ? 'Every minute' : `Every ${every.n} minutes`;

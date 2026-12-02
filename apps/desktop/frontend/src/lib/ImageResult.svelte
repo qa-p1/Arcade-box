@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { copyImageResult, imageResultPreview, openArtifact, revealArtifact, saveArtifactAs } from './arcade';
+  import { copyImageResult, draggableArtifact, imageResultPreview, openArtifact, revealArtifact, saveArtifactAs } from './arcade';
   import type { ImageResultPreview, ToolOutput } from './contracts';
   import Icon from './Icon.svelte';
   import { typeLabel } from './tool-utils';
@@ -101,7 +101,7 @@
   }
 </script>
 
-<article class="image-result" aria-label="Image result">
+<article class="image-result" aria-label="Image result" use:draggableArtifact={output.value}>
   <div class="image-result-preview">
     {#if preview}
       <img src={preview.dataUrl} alt={`${name} preview`} draggable="false" />

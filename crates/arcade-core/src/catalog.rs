@@ -2,11 +2,40 @@
 //! the form's defaults for omitted options, and options sent as numbers.
 
 use crate::*;
+use arcade_contract::{PrivacyClass, UiInputKind};
 
 /// The built-in tool catalog, without opening any database (fast enough for
 /// `arcade-box tools --json`, which other apps call).
 pub fn builtin_catalog() -> Result<Catalog, CoreError> {
     load_catalog()
+}
+
+/// Tools whose result is a fresh draw or a running view, so a new one per keystroke would be wrong.
+const NOT_LIVE: &[&str] = &["arcade.utility.random", "arcade.utility.timer"];
+
+/// A quick tool: built in, works on this device, takes typed text or nothing, gives text back, and is not a
+/// screen or system action. Its page shows the result as you type ([`Arcade::preview_tool`]); the Island's
+/// `page-kind.ts` uses the same rule.
+pub fn is_previewable(tool: &ToolManifest) -> bool {
+    tool.id.starts_with("arcade.")
+        && tool.status == ImplementationStatus::Implemented
+        && tool.privacy_class == PrivacyClass::Local
+        && tool
+            .execution
+            .get("runtime")
+            .and_then(serde_json::Value::as_str)
+            != Some("pipeline")
+        && tool
+            .ui
+            .as_ref()
+            .is_some_and(|ui| matches!(ui.input.kind, UiInputKind::None | UiInputKind::Text))
+        && !tool.outputs.is_empty()
+        && tool
+            .outputs
+            .iter()
+            .all(|output| output.starts_with("text/") || output.starts_with("structured/"))
+        && !matches!(tool.category.as_str(), "System" | "Screen & Capture")
+        && !NOT_LIVE.contains(&tool.id.as_str())
 }
 
 pub(crate) fn load_catalog() -> Result<Catalog, CoreError> {
@@ -98,5 +127,88 @@ pub(crate) fn text_options_from_numbers(manifest: &ToolManifest, options: &mut s
         {
             *value = serde_json::Value::String(value.to_string());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The same list as `the live tools are the ones arcade-core runs live` in the Island's page-kind test.
+    #[test]
+    fn live_tools_match_the_island() {
+        let catalog = builtin_catalog().unwrap();
+        let mut live: Vec<&str> = catalog
+            .tools
+            .iter()
+            .filter(|tool| is_previewable(tool))
+            .map(|tool| tool.id.as_str())
+            .collect();
+        live.sort_unstable();
+        assert_eq!(
+            live,
+            [
+                "arcade.convert.calculator",
+                "arcade.convert.color",
+                "arcade.convert.date-duration",
+                "arcade.convert.loan",
+                "arcade.convert.percentage",
+                "arcade.convert.time-zone",
+                "arcade.convert.units",
+                "arcade.developer.cron",
+                "arcade.developer.hash",
+                "arcade.developer.identifier",
+                "arcade.developer.jwt",
+                "arcade.developer.regex",
+                "arcade.security.password",
+                "arcade.text.case",
+                "arcade.text.clean",
+                "arcade.text.diff",
+                "arcade.text.extract",
+                "arcade.text.json-query",
+                "arcade.text.lorem",
+                "arcade.text.statistics",
+                "arcade.text.structured",
+                "arcade.text.template",
+                "arcade.utility.emoji",
+            ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use crate::*;
+    use arcade_contract::{ToolRequest, ToolValue};
+
+    #[test]
+    fn a_live_result_leaves_no_history_until_the_page_asks_and_only_quick_tools_run_live() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = Arcade::open(&dir.path().join("arcade.sqlite3")).unwrap();
+        let request = |tool: &str| ToolRequest {
+            tool_id: tool.into(),
+            inputs: vec![ToolValue::text("hello there", "text/plain")],
+            options: serde_json::json!({"mode": "upper"}),
+        };
+        let result = runtime
+            .preview_tool(request("arcade.text.case"), false)
+            .unwrap();
+        assert_eq!(result.outputs[0].value, "HELLO THERE");
+        assert_eq!(runtime.storage().history_count().unwrap(), 0);
+        runtime
+            .preview_tool(request("arcade.text.case"), true)
+            .unwrap();
+        assert_eq!(runtime.storage().history_count().unwrap(), 1);
+        // Online, or makes files: these run as jobs.
+        assert!(
+            runtime
+                .preview_tool(request("arcade.convert.currency"), false)
+                .is_err()
+        );
+        assert!(
+            runtime
+                .preview_tool(request("arcade.barcode.qr-generate"), false)
+                .is_err()
+        );
     }
 }

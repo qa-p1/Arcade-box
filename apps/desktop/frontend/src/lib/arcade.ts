@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { AudioPreview, ClipboardHistoryItem, ClipboardHistoryStatus, ContextSuggestion, HistoryEntry, ImageResultPreview, JobSnapshot, LoudnessReport, PastePlainStatus, Pipeline, PinWindowStatus, PluginPermissionGrant, PluginPreview, PluginSummary, ProviderInfo, ProcessInfo, SampledScreenPixel, ScreenCaptureStatus, ScreenImagePreview, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolRequest, ToolResult, ToolSummary, ToolOutput, VideoEstimate, VideoPreview } from './contracts';
+import type { AudioPreview, ClipboardHistoryItem, ClipboardHistoryStatus, ContextSuggestion, HistoryEntry, ImageResultPreview, JobSnapshot, LoudnessReport, MediaInfo, PastePlainStatus, Pipeline, PinWindowStatus, PluginPermissionGrant, PluginPreview, PluginSummary, ProviderInfo, ProcessInfo, SampledScreenPixel, ScreenCaptureStatus, ScreenImagePreview, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolRequest, ToolResult, ToolSummary, ToolOutput, VideoEstimate, VideoPreview } from './contracts';
 import type { FlowEntry, FlowSettings } from './flow-model';
 
 function isDesktopRuntime(): boolean {
@@ -102,6 +102,70 @@ export async function startJob(request: ToolRequest): Promise<JobSnapshot> {
   return invoke<JobSnapshot>('start_job', { request });
 }
 
+/** A live tool's result as you type: no job, and a history entry only when `record` is set. */
+export async function previewTool(request: ToolRequest, record: boolean): Promise<ToolResult> {
+  requireDesktopRuntime();
+  return invoke<ToolResult>('preview_tool', { request, record });
+}
+
+/** What a media link holds (title, length, qualities, thumbnail), before anything downloads. */
+export async function mediaInfo(url: string): Promise<MediaInfo> {
+  requireDesktopRuntime();
+  return invoke<MediaInfo>('media_info', { url });
+}
+
+/** One change Arcade Box made to a file (arcade-core `storage::ActivityEntry`). */
+export interface ActivityEntry {
+  id: number;
+  kind: 'move' | 'rename';
+  source: string;
+  destination: string;
+  createdAt: string;
+  undone: boolean;
+}
+
+export async function listActivity(): Promise<ActivityEntry[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<ActivityEntry[]>('list_activity');
+}
+
+export async function undoActivity(id: number): Promise<void> {
+  requireDesktopRuntime();
+  await invoke<void>('undo_activity', { id });
+}
+
+export async function clearActivity(): Promise<void> {
+  requireDesktopRuntime();
+  await invoke<void>('clear_activity');
+}
+
+/** Drags a file Box made out of the window, to drop into a folder or another app. */
+export async function dragArtifact(token: string): Promise<void> {
+  if (!isDesktopRuntime()) return;
+  await invoke<void>('drag_artifact', { token });
+}
+
+/** Lets a result be dragged out of Box (a native drag of the file behind `token`). */
+export function draggableArtifact(node: HTMLElement, token: string) {
+  let current = token;
+  const start = (event: DragEvent) => { event.preventDefault(); void dragArtifact(current).catch(() => {}); };
+  node.draggable = true;
+  node.title ||= 'Drag to a folder or another app';
+  node.addEventListener('dragstart', start);
+  return {
+    update(next: string) { current = next; },
+    destroy() { node.removeEventListener('dragstart', start); },
+  };
+}
+
+/** Something another Arcade app announces, which a flow can start on. */
+export interface AppEventChoice { app: string; appName: string; event: string; title: string; gives?: string }
+
+export async function availableAppEvents(): Promise<AppEventChoice[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<AppEventChoice[]>('available_app_events');
+}
+
 export async function cancelJob(jobId: string): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('cancel_job', { jobId });
@@ -117,12 +181,12 @@ export async function watchJobUpdates(handler: (job: JobSnapshot) => void): Prom
   return listen<JobSnapshot>('arcade://job-update', ({ payload }) => handler(payload));
 }
 
-export async function getPreference(key: 'onboarding_complete' | 'theme'): Promise<string | null> {
+export async function getPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page'): Promise<string | null> {
   requireDesktopRuntime();
   return invoke<string | null>('get_preference', { key });
 }
 
-export async function setPreference(key: 'onboarding_complete' | 'theme', value: string): Promise<void> {
+export async function setPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page', value: string): Promise<void> {
   requireDesktopRuntime();
   await invoke<void>('set_preference', { key, value });
 }
@@ -616,4 +680,19 @@ export interface PipelineLinkAction {
 export async function pipelineLinkActions(): Promise<PipelineLinkAction[]> {
   if (!isDesktopRuntime()) return [];
   return invoke<PipelineLinkAction[]>('pipeline_link_actions');
+}
+
+/** Files and folders dropped on this window, already granted by Box, and how many it couldn't take. */
+export interface DroppedItems {
+  files: SelectedFile[];
+  folders: SelectedDirectory[];
+  skipped: number;
+}
+
+/** Whether something is being dragged over this window, and what was dropped on it. */
+export async function watchFileDrops(onOver: (over: boolean) => void, onDrop: (items: DroppedItems) => void): Promise<() => void> {
+  if (!isDesktopRuntime()) return () => {};
+  const over = await listen<boolean>('arcade://drag-over', ({ payload }) => onOver(Boolean(payload)));
+  const dropped = await listen<DroppedItems>('arcade://files-dropped', ({ payload }) => onDrop(payload));
+  return () => { over(); dropped(); };
 }

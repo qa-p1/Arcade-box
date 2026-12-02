@@ -484,7 +484,8 @@
                 "value": "page",
                 "label": "A specific page"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "pageNumber",
@@ -559,13 +560,15 @@
             "default": 28,
             "minimum": 5,
             "maximum": 90,
-            "step": 1
+            "step": 1,
+            "advanced": true
           },
           {
             "key": "date",
             "label": "Add today's date under it",
             "type": "toggle",
-            "default": false
+            "default": false,
+            "advanced": true
           },
           {
             "key": "outputName",
@@ -764,7 +767,8 @@
             "showWhen": {
               "key": "mode",
               "equals": "text"
-            }
+            },
+            "advanced": true
           },
           {
             "key": "opacity",
@@ -837,7 +841,8 @@
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "document-watermarked.pdf"
+            "placeholder": "document-watermarked.pdf",
+            "advanced": true
           }
         ]
       }
@@ -989,13 +994,15 @@
             "showWhen": {
               "key": "action",
               "equals": "protect"
-            }
+            },
+            "advanced": true
           },
           {
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "document-protected.pdf"
+            "placeholder": "document-protected.pdf",
+            "advanced": true
           }
         ]
       }
@@ -1223,7 +1230,8 @@
             "default": 1,
             "minimum": 1,
             "maximum": 5000,
-            "step": 1
+            "step": 1,
+            "advanced": true
           },
           {
             "key": "pageTo",
@@ -1231,7 +1239,8 @@
             "type": "number",
             "minimum": 1,
             "maximum": 5000,
-            "step": 1
+            "step": 1,
+            "advanced": true
           },
           {
             "key": "dpi",
@@ -1263,7 +1272,8 @@
             "label": "Filename pattern",
             "type": "text",
             "placeholder": "document-page.png",
-            "help": "The page number is added to each filename."
+            "help": "The page number is added to each filename.",
+            "advanced": true
           }
         ]
       }
@@ -2357,7 +2367,8 @@
             "key": "sameSize",
             "label": "Make them the same size",
             "type": "toggle",
-            "default": true
+            "default": true,
+            "advanced": true
           },
           {
             "key": "spacing",
@@ -2366,7 +2377,8 @@
             "default": 0,
             "minimum": 0,
             "maximum": 500,
-            "step": 1
+            "step": 1,
+            "advanced": true
           },
           {
             "key": "background",
@@ -2386,7 +2398,8 @@
                 "value": "transparent",
                 "label": "Transparent (PNG/WebP)"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "format",
@@ -2550,7 +2563,8 @@
                 "value": "large",
                 "label": "Large"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "opacity",
@@ -2579,7 +2593,8 @@
             "showWhen": {
               "key": "mode",
               "equals": "text"
-            }
+            },
+            "advanced": true
           },
           {
             "key": "outputName",
@@ -4162,7 +4177,8 @@
             "minimum": 2,
             "maximum": 7680,
             "step": 2,
-            "placeholder": "Keep"
+            "placeholder": "Keep",
+            "advanced": true
           },
           {
             "key": "height",
@@ -4171,7 +4187,8 @@
             "minimum": 2,
             "maximum": 4320,
             "step": 2,
-            "placeholder": "Keep"
+            "placeholder": "Keep",
+            "advanced": true
           },
           {
             "key": "format",
@@ -4198,7 +4215,8 @@
                 ]
               }
             ],
-            "default": "mp4"
+            "default": "mp4",
+            "advanced": true
           },
           {
             "key": "cropWidth",
@@ -4792,7 +4810,8 @@
                 ]
               }
             ],
-            "default": "gif"
+            "default": "gif",
+            "advanced": true
           },
           {
             "key": "startSeconds",
@@ -4844,7 +4863,8 @@
                 "label": "Play once"
               }
             ],
-            "default": "forever"
+            "default": "forever",
+            "advanced": true
           },
           {
             "key": "quality",
@@ -4864,7 +4884,8 @@
                 "label": "Smaller file"
               }
             ],
-            "default": "balanced"
+            "default": "balanced",
+            "advanced": true
           },
           {
             "key": "outputName",
@@ -7714,25 +7735,29 @@
             "key": "subtitles",
             "label": "Save subtitles when available",
             "type": "toggle",
-            "default": false
+            "default": false,
+            "advanced": true
           },
           {
             "key": "thumbnail",
             "label": "Save thumbnail",
             "type": "toggle",
-            "default": false
+            "default": false,
+            "advanced": true
           },
           {
             "key": "metadata",
             "label": "Embed available metadata",
             "type": "toggle",
-            "default": true
+            "default": true,
+            "advanced": true
           },
           {
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "Leave blank for the source title"
+            "placeholder": "Leave blank for the source title",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -9276,7 +9301,8 @@
                 "value": "json",
                 "label": "JSON table"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "inputDelimiter",
@@ -9300,14 +9326,23 @@
                 "value": "semicolon",
                 "label": "Semicolon"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "column",
             "label": "Column name or index",
             "type": "text",
             "placeholder": "Name or zero-based number",
-            "help": "Used by sort, filter, and deduplicate."
+            "help": "Used by sort, filter, and deduplicate.",
+            "showWhen": {
+              "key": "operation",
+              "oneOf": [
+                "sort",
+                "filter",
+                "deduplicate"
+              ]
+            }
           },
           {
             "key": "sortMode",
@@ -9354,27 +9389,40 @@
             "label": "Contains",
             "type": "text",
             "placeholder": "Filter value",
-            "help": "Used by Filter rows."
+            "help": "Used by Filter rows.",
+            "showWhen": {
+              "key": "operation",
+              "equals": "filter"
+            }
           },
           {
             "key": "columns",
             "label": "Columns to keep",
             "type": "text",
             "placeholder": "name, email, city",
-            "help": "Used by Select columns."
+            "help": "Used by Select columns.",
+            "showWhen": {
+              "key": "operation",
+              "equals": "select-columns"
+            }
           },
           {
             "key": "renames",
             "label": "Column name mappings",
             "type": "text",
             "placeholder": "email = address",
-            "help": "Enter one old = new mapping per line."
+            "help": "Enter one old = new mapping per line.",
+            "showWhen": {
+              "key": "operation",
+              "equals": "rename-columns"
+            }
           },
           {
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "default": "table.csv"
+            "default": "table.csv",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -11310,7 +11358,8 @@
                 "value": "high",
                 "label": "High"
               }
-            ]
+            ],
+            "advanced": true
           },
           {
             "key": "scale",
@@ -11325,7 +11374,8 @@
             "key": "outputName",
             "label": "Filename",
             "type": "text",
-            "default": "qr-code"
+            "default": "qr-code",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -11457,7 +11507,8 @@
             "key": "outputName",
             "label": "Filename",
             "type": "text",
-            "default": "barcode"
+            "default": "barcode",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -11647,7 +11698,8 @@
             "key": "prefix",
             "label": "Filename prefix",
             "type": "text",
-            "default": "barcode"
+            "default": "barcode",
+            "advanced": true
           },
           {
             "key": "destinationGrant",
@@ -12620,7 +12672,8 @@
             "key": "outputName",
             "label": "Output filename",
             "type": "text",
-            "placeholder": "Optional; generated safely when empty"
+            "placeholder": "Optional; generated safely when empty",
+            "advanced": true
           },
           {
             "key": "destinationGrant",

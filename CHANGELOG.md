@@ -4,6 +4,41 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-02
+
+### Added
+
+- **Each kind of tool gets the page that suits it**, chosen from what the tool takes and gives, so new tools land on
+  the right page too. Quick text tools (Change case, JSON, Regex, calculators, converters…) show their result as you
+  type, beside the input when the Island is wide, with no Run button. Screen tools show one status line and one big
+  button. The media downloader shows a preview card (title, channel, length, best quality, about how big) before
+  anything downloads, with Save to always in view.
+- **A job card** in the Island and on the Jobs page: what it works on, its steps (Video → Audio → Joining) with the
+  current one marked, a bar that only moves forward, size, speed and time left, and Cancel; when it ends, Open, Show
+  in folder or Try again. The Jobs page lists running and finished jobs separately.
+- **A notification when a long job ends** while Box isn't in front (jobs over 12 seconds; quiet otherwise).
+- **Drag files in and out.** Drop files from your file manager onto the Island: an open tool takes them, otherwise
+  the search shows the tools that can. Drag a finished file from its card into a folder or another app.
+- **Changes to your files** on the Flows page: every file a flow moved or renamed, with Undo (Ctrl+Z undoes the
+  newest).
+- **Flows can start when another Arcade app does something** (When another Arcade app…), such as Lens capturing text
+  or a file added to Shelf, with what it made as the flow's input.
+- Search inside Settings. Ctrl+, opens Settings from anywhere in Box.
+
+### Changed
+
+- Errors read in plain words with what to do, such as a site's robot check or a missing engine.
+- Forms open with at most four main choices; the rest are under More options (downloader, watermark, QR and barcode,
+  PDF protect, encrypt, CSV and others).
+- The dashboard reopens at the size and on the page you left it.
+- Live results don't fill your history: one entry per visit to a tool.
+- Built on Arcade Link 1.2.0.
+
+### Fixed
+
+- Calculators no longer show an empty strip above their fields.
+- Screen OCR no longer says "unavailable" three ways while still checking.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added

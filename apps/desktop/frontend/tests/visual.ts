@@ -89,6 +89,13 @@ mockIPC((command, args) => {
       if (fixture.jobStatus === 'running') return { id: 'visual-job', toolId, status: 'running', progress: 0.4, result: null };
       return { id: 'visual-job', toolId, status: 'succeeded', progress: 1, result: fixture.result };
     }
+    case 'preview_tool': {
+      // A live tool's result: the typed text in upper case, enough to see the page follow the input.
+      const request = args?.request as { toolId: string; inputs: { value: string }[] };
+      const value = request.inputs.map((input) => input.value).join('\n').toUpperCase() || '42';
+      return { toolId: request.toolId, status: 'success', outputs: [{ kind: 'text', value, mime: 'text/plain' }], warnings: [], metadata: {} };
+    }
+    case 'media_info': return { title: 'A walk through the old town at night', uploader: 'Someone', durationSeconds: 754, heights: [2160, 1080, 720], approxBytes: 412_000_000, hasAudio: true };
     case 'copy_text': case 'copy_image_result': return;
     case 'image_result_preview': {
       if (!fixture.imagePreview) throw new Error('No image preview fixture supplied.');
@@ -116,6 +123,15 @@ mockIPC((command, args) => {
     }
     case 'list_favorites': return (new URLSearchParams(location.search).get('favorites') ?? '').split(',').filter(Boolean);
     case 'get_history': case 'list_pipelines': case 'list_plugins': return [];
+    case 'list_activity': return [
+      { id: 2, kind: 'move', source: '/home/you/Downloads/invoice Scan 3.pdf', destination: '/home/you/Documents/Invoices/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: false },
+      { id: 1, kind: 'rename', source: '/home/you/Downloads/Scan 3.pdf', destination: '/home/you/Downloads/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: true },
+    ];
+    case 'undo_activity': case 'clear_activity': return;
+    case 'available_app_events': return [
+      { app: 'arcade.lens', appName: 'Arcade Lens', event: 'text.captured', title: 'Lens captures text', gives: 'text/plain' },
+      { app: 'arcade.shelf', appName: 'Arcade Shelf', event: 'item.added', title: 'A file is added to Shelf', gives: 'file/any' },
+    ];
     case 'list_flows': return [{
       pipeline: { id: 'compress-big-pdfs', name: 'Compress big PDFs', version: 1, outputNodes: ['save'], nodes: [
         { id: 'big', toolId: 'flow.if', inputs: [{ kind: 'external', index: 0 }], options: { test: { field: 'size', op: 'greater', value: '5 MB' } } },

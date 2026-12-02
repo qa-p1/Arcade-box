@@ -4,6 +4,7 @@
 //! when yt-dlp doesn't know how far it is, neither does the job, and the bar shows work without a number.
 
 use super::download_name;
+use crate::jobs::JobDetail;
 
 /// What yt-dlp prints for each progress update, one line each (`--newline`), at most twice a second.
 const TEMPLATE: &str = "download:arcade-progress %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(progress.filename)s";
@@ -43,6 +44,15 @@ pub(super) struct Tracker {
     current: Option<String>,
     /// The most the bar has shown, so it never goes back.
     shown: f64,
+    /// The file being made, as a person names it ("Song.mp4").
+    title: Option<String>,
+    /// yt-dlp moved on to joining, converting or tagging.
+    finishing: bool,
+    /// The latest numbers for the stream being downloaded.
+    done_bytes: Option<f64>,
+    total_bytes: Option<f64>,
+    speed: Option<f64>,
+    eta: Option<f64>,
 }
 
 impl Tracker {
@@ -82,6 +92,9 @@ impl Tracker {
             tag if tag.starts_with("Fixup") => "Finishing the file",
             _ => return None,
         };
+        self.finishing = true;
+        self.speed = None;
+        self.eta = None;
         Some(Update::Step(step.to_owned()))
     }
 
@@ -111,6 +124,9 @@ impl Tracker {
         if self.current.as_deref() != Some(filename) {
             self.current = Some(filename.to_owned());
         }
+        if !name.is_empty() {
+            self.title = Some(name.clone());
+        }
         if status == "finished" {
             self.done = (self.done + 1).min(self.streams.max(1));
             let fraction = self.overall(0.0);
@@ -123,6 +139,10 @@ impl Tracker {
         let size = number(total)
             .or_else(|| number(estimate))
             .filter(|t| *t > 0.0);
+        self.done_bytes = downloaded;
+        self.total_bytes = size;
+        self.speed = number(speed).filter(|s| *s > 0.0);
+        self.eta = number(eta);
         let within = match (downloaded, size) {
             (Some(d), Some(t)) => Some((d / t).min(1.0)),
             _ => match (number(fragment), number(fragments)) {
@@ -156,6 +176,37 @@ impl Tracker {
             Some(within) => Update::Fraction(self.overall(within), note),
             None => Update::Step(note),
         })
+    }
+
+    /// The job's card: what it downloads, its steps with the current one, and the numbers for this stream.
+    pub(super) fn detail(&self) -> JobDetail {
+        let streams = self.streams.max(1);
+        let steps: Vec<String> = match streams {
+            1 => vec!["Downloading".into(), "Finishing".into()],
+            2 => vec!["Video".into(), "Audio".into(), "Joining".into()],
+            3..=4 => (1..=streams)
+                .map(|part| format!("Part {part}"))
+                .chain(["Finishing".to_owned()])
+                .collect(),
+            _ => vec![format!("Downloading {streams} parts"), "Finishing".into()],
+        };
+        let step = if self.finishing {
+            steps.len() - 1
+        } else if (2..=4).contains(&streams) {
+            self.done.min(streams - 1)
+        } else {
+            0
+        };
+        let whole = |v: Option<f64>| v.map(|v| v.round() as u64);
+        JobDetail {
+            title: self.title.clone(),
+            steps,
+            step: Some(step),
+            done_bytes: whole(self.done_bytes),
+            total_bytes: whole(self.total_bytes),
+            bytes_per_second: whole(self.speed),
+            seconds_left: whole(self.eta),
+        }
     }
 
     fn overall(&mut self, within: f64) -> f64 {
@@ -285,6 +336,38 @@ mod tests {
         let c = fraction(t.line("arcade-progress downloading|500|100|NA|NA|NA|NA|NA|a.mp4.part"));
         assert!(c <= DOWNLOAD_SHARE);
         assert_eq!(t.line("arcade-progress downloading|garbage"), None);
+    }
+
+    #[test]
+    fn the_card_names_the_file_and_marks_video_audio_then_joining() {
+        let mut t = Tracker::new();
+        t.line("[info] dQw4w9WgXcQ: Downloading 1 format(s): 137+140");
+        t.line("arcade-progress downloading|1000|4000|NA|500|6|NA|NA|Song.f137.mp4.part");
+        let d = t.detail();
+        assert_eq!(d.title.as_deref(), Some("Song.mp4"));
+        assert_eq!(d.steps, ["Video", "Audio", "Joining"]);
+        assert_eq!(
+            (
+                d.step,
+                d.done_bytes,
+                d.total_bytes,
+                d.bytes_per_second,
+                d.seconds_left
+            ),
+            (Some(0), Some(1000), Some(4000), Some(500), Some(6))
+        );
+        t.line("arcade-progress finished|4000|4000|NA|NA|NA|NA|NA|Song.f137.mp4");
+        t.line("arcade-progress downloading|10|20|NA|NA|NA|NA|NA|Song.f140.m4a.part");
+        assert_eq!(t.detail().step, Some(1));
+        t.line("[Merger] Merging formats into \"Song.mp4\"");
+        let d = t.detail();
+        assert_eq!(
+            (d.step, d.bytes_per_second, d.seconds_left),
+            (Some(2), None, None)
+        );
+        let mut one = Tracker::new();
+        one.line("arcade-progress downloading|1|2|NA|NA|NA|NA|NA|talk.mp3.part");
+        assert_eq!(one.detail().steps, ["Downloading", "Finishing"]);
     }
 
     #[test]

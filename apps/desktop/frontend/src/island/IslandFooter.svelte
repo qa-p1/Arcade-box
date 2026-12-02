@@ -19,7 +19,7 @@
     <span class="hint"><kbd class="key-chip">Tab</kbd>Next</span>
     <span class="hint"><kbd class="key-chip">↵</kbd>Choose</span>
   {:else if box.selectedTool}
-    <span class="hint"><kbd class="key-chip">{box.commandKey}</kbd><kbd class="key-chip">↵</kbd>Run</span>
+    <span class="hint"><kbd class="key-chip">{box.commandKey}</kbd><kbd class="key-chip">↵</kbd>{box.liveNow ? 'Update now' : 'Run'}</span>
     <span class="hint"><kbd class="key-chip">Tab</kbd>Next field</span>
   {:else}
     <span class="hint"><kbd class="key-chip">↑</kbd><kbd class="key-chip">↓</kbd>Move</span>
