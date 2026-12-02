@@ -16,6 +16,29 @@
   import { useBox } from '../box.svelte';
 
   const box = useBox();
+
+  // Search inside Settings: rows that don't mention the words are hidden, and a section with none left goes too.
+  let settingsQuery = $state('');
+  let settingsRoot = $state<HTMLElement>();
+  let settingsMatches = $state(true);
+  $effect(() => {
+    const words = settingsQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!settingsRoot) return;
+    let any = false;
+    for (const section of settingsRoot.querySelectorAll<HTMLElement>(':scope > section.section')) {
+      const heading = section.querySelector('h2')?.textContent?.toLowerCase() ?? '';
+      const headingHit = words.length > 0 && words.every((word) => heading.includes(word));
+      let shown = 0;
+      for (const row of section.querySelectorAll<HTMLElement>('.row')) {
+        const hit = !words.length || headingHit || words.every((word) => (row.textContent ?? '').toLowerCase().includes(word));
+        row.hidden = !hit;
+        if (hit) shown += 1;
+      }
+      section.hidden = words.length > 0 && !headingHit && shown === 0;
+      if (!section.hidden) any = true;
+    }
+    settingsMatches = any;
+  });
   const DOCS = 'https://github.com/qa-p1/Arcade-box/blob/main/docs/user/index.md';
   const LICENCES = 'https://github.com/qa-p1/Arcade-box/blob/main/LICENSE';
   const TOOLS_RELEASES = 'https://github.com/qa-p1/Arcade-tools/releases/latest';
@@ -83,6 +106,13 @@
 
 {#if error}<div class="notice danger" role="alert"><Icon name="alert" /><span class="row-main">{error}</span></div>{/if}
 
+<div class="settings-search">
+  <Icon name="search" size={14} />
+  <input type="search" bind:value={settingsQuery} placeholder="Search settings" aria-label="Search settings" spellcheck="false" />
+</div>
+{#if !settingsMatches}<p class="settings-none" role="status">No setting mentions “{settingsQuery.trim()}”.</p>{/if}
+
+<div class="settings-sections" bind:this={settingsRoot}>
 <section class="section" aria-labelledby="settings-general">
   <div class="section-head"><h2 id="settings-general">General</h2></div>
   <div class="list">
@@ -204,6 +234,7 @@
     <div class="row"><span class="row-main"><span class="row-title">Third-party notices</span><span class="row-sub">The copyright notices and licence texts of everything bundled with Box.</span></span><button type="button" class="btn sm" onclick={() => void act('notices', openNotices, "Couldn't open the notices.")}>Third-party notices</button></div>
   </div>
 </section>
+</div>
 
 {#if confirmingClear}
   <div class="dialog-backdrop" role="presentation" onclick={() => { confirmingClear = false; }}>
@@ -220,6 +251,10 @@
 {/if}
 
 <style>
+  .settings-search { display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0 0 16px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted); background: var(--panel); }
+  .settings-search:focus-within { border-color: var(--accent); }
+  .settings-search input { flex: 1 1 auto; min-width: 0; height: 34px; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; }
+  .settings-none { color: var(--muted); }
   .notice { margin-bottom: var(--sp-16); }
   .switch-row.disabled { cursor: default; }
   .save-folder { display: block; margin-top: var(--sp-4); color: var(--muted); }
