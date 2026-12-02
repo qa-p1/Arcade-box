@@ -11,7 +11,7 @@
   <a href="https://github.com/qa-p1/Arcade-box/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/qa-p1/Arcade-box/ci.yml?branch=main&label=CI" alt="CI status"></a>
 </p>
 
-> **Made on Linux.** The owner develops the Arcade apps on Linux, mainly on Hyprland, and that is where they are used every day and work best. Windows and macOS builds are published too, but they get much less testing. If something does not work on your system, issues and pull requests are welcome.
+> **A note from the owner:** I build and use these apps on Linux, mostly on Hyprland, and that's where they work perfectly. They're published for Windows and macOS too, but I barely test those. If something doesn't work on your OS, contributions are welcome.
 
 ---
 
