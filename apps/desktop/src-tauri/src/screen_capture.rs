@@ -111,7 +111,7 @@ pub fn measure_screen_area(
 }
 
 #[tauri::command]
-pub fn pin_screen_capture(
+pub async fn pin_screen_capture(
     token: String,
     app: tauri::AppHandle,
     runtime: tauri::State<'_, std::sync::Arc<Arcade>>,

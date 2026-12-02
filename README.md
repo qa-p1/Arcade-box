@@ -11,6 +11,8 @@
   <a href="https://github.com/qa-p1/Arcade-box/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/qa-p1/Arcade-box/ci.yml?branch=main&label=CI" alt="CI status"></a>
 </p>
 
+> **Made on Linux.** The owner develops the Arcade apps on Linux, mainly on Hyprland, and that is where they are used every day and work best. Windows and macOS builds are published too, but they get much less testing. If something does not work on your system, issues and pull requests are welcome.
+
 ---
 
 Arcade Box brings file, media, text, web, and system tasks into one searchable desktop tool. Open it with a shortcut, find an action, and use the result in your workflow. It is for people who would otherwise reach for a dozen single-purpose converters and utilities.

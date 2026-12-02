@@ -36,6 +36,12 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ### Fixed
 
+- **Open dashboard no longer freezes Box on Windows.** The dashboard (and the Island, and pinned images) were created
+  inside the click's own WebView2 callback, which locks the UI thread on Windows; they are now created once that
+  callback has returned.
+- **On Windows the Island is always-on-top only while it is shown.**
+- **Box's log now says when things happened:** start (with version), Island and dashboard lines carry the time.
+- **PDF Split no longer offers itself for images**, which it can't split.
 - Calculators no longer show an empty strip above their fields.
 - Screen OCR no longer says "unavailable" three ways while still checking.
 

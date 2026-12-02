@@ -33,7 +33,8 @@ static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
 pub(crate) fn open(app: &tauri::AppHandle, page: Option<&str>) {
     let page = page.filter(|page| PAGES.contains(page)).map(str::to_owned);
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
+    log_line!("Arcade Box dashboard: open requested");
+    crate::later_on_main_thread(app, move || {
         let Some(window) = window(&handle) else {
             return;
         };
@@ -48,8 +49,11 @@ pub(crate) fn open(app: &tauri::AppHandle, page: Option<&str>) {
             }
         }
         let _ = window.unminimize();
-        let _ = window.show();
+        if let Err(error) = window.show() {
+            log_line!("Arcade Box dashboard: could not show: {error}");
+        }
         let _ = window.set_focus();
+        log_line!("Arcade Box dashboard: shown");
     });
 }
 
@@ -72,13 +76,14 @@ fn window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         config.width = width.max(config.min_width.unwrap_or(0.0));
         config.height = height.max(config.min_height.unwrap_or(0.0));
     }
+    log_line!("Arcade Box dashboard: creating its WebView");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
         .map(crate::in_box_folder)
         .and_then(tauri::WebviewWindowBuilder::build)
     {
         Ok(window) => window,
         Err(error) => {
-            eprintln!("Could not create the Arcade Box dashboard: {error}");
+            log_line!("Could not create the Arcade Box dashboard: {error}");
             return None;
         }
     };
@@ -154,6 +159,7 @@ fn schedule_release(window: &tauri::WebviewWindow) {
 #[tauri::command]
 pub(crate) fn dashboard_ready(window: tauri::WebviewWindow) {
     READY.store(true, Ordering::SeqCst);
+    log_line!("Arcade Box dashboard: page ready");
     let pending = PENDING_PAGE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -164,19 +170,19 @@ pub(crate) fn dashboard_ready(window: tauri::WebviewWindow) {
 }
 
 #[tauri::command]
-pub(crate) fn open_dashboard(app: tauri::AppHandle, page: Option<String>) {
+pub(crate) async fn open_dashboard(app: tauri::AppHandle, page: Option<String>) {
     open(&app, page.as_deref());
 }
 
 /// The Tools page's "Open Island".
 #[tauri::command]
-pub(crate) fn open_island(app: tauri::AppHandle) {
+pub(crate) async fn open_island(app: tauri::AppHandle) {
     crate::with_island(&app, crate::show_island);
 }
 
 /// A tool card or a job result in the dashboard opens that tool in the Island.
 #[tauri::command]
-pub(crate) fn open_tool_in_island(app: tauri::AppHandle, tool: String, job: Option<String>) {
+pub(crate) async fn open_tool_in_island(app: tauri::AppHandle, tool: String, job: Option<String>) {
     crate::open_island_tool(&app, serde_json::json!({ "tool": tool, "job": job }));
 }
 
