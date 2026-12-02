@@ -15,6 +15,13 @@
 | Run the selected tool | Ctrl+Enter | Ctrl+Enter | ⌘↩ |
 | Copy the current result | Ctrl+Shift+C | Ctrl+Shift+C | ⇧⌘C |
 | Choose an input file | Ctrl+O | Ctrl+O | ⌘O |
+| Open Settings | Ctrl+, | Ctrl+, | ⌘, |
+
+## Flows page
+
+| Action | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Undo the newest change a flow made to your files | Ctrl+Z | Ctrl+Z | ⌘Z |
 
 ## Search results
 
