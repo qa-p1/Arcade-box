@@ -5,7 +5,7 @@ Generated from [`catalog/tools.json`](../catalog/tools.json) by `python3 catalog
 | ID | Status | Category | Provider capabilities | Privacy | Windows | macOS | Wayland | X11 | Pipeline inputs → outputs | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|
 | arcade.pdf.merge | implemented | PDF | pdf.qpdf | LOCAL | conditional | conditional | conditional | conditional | file/pdf[] → file/pdf | `arcade-core/src/pdf.rs`: `installed_qpdf_merges_selected_pages_without_replacing_sources` |
-| arcade.pdf.split | implemented | PDF | pdf.qpdf, pdf.info | LOCAL | conditional | conditional | conditional | conditional | file/pdf, file/image → file/pdf[] | `arcade-core/src/pdf.rs`: `installed_qpdf_extracts_ranges_and_splits_every_n_pages_safely` |
+| arcade.pdf.split | implemented | PDF | pdf.qpdf, pdf.info | LOCAL | conditional | conditional | conditional | conditional | file/pdf → file/pdf[] | `arcade-core/src/pdf.rs`: `installed_qpdf_extracts_ranges_and_splits_every_n_pages_safely` |
 | arcade.pdf.organize | implemented | PDF | pdf.qpdf, pdf.render | LOCAL | conditional | conditional | conditional | conditional | file/pdf → file/pdf | `arcade-core/src/pdf.rs`: `organizer_per_page_rotation_rules_validate_output_page_ranges` |
 | arcade.pdf.compress | implemented | PDF | pdf.ghostscript, pdf.qpdf | LOCAL | conditional | conditional | conditional | conditional | file/pdf → file/pdf | `arcade-core/src/pdf.rs`: `installed_qpdf_lossless_optimize_preserves_pages_and_source`, `pdf_optimization_modes_set_explicit_quality_and_reject_bad_values` |
 | arcade.pdf.sign | implemented | PDF | pdf.qpdf, image.imagemagick | LOCAL | conditional | conditional | conditional | conditional | file/pdf, file/image → file/pdf | Pending |
