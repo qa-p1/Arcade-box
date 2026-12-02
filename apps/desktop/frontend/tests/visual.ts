@@ -128,6 +128,10 @@ mockIPC((command, args) => {
       { id: 1, kind: 'rename', source: '/home/you/Downloads/Scan 3.pdf', destination: '/home/you/Downloads/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: true },
     ];
     case 'undo_activity': case 'clear_activity': return;
+    case 'available_app_events': return [
+      { app: 'arcade.lens', appName: 'Arcade Lens', event: 'text.captured', title: 'Lens captures text', gives: 'text/plain' },
+      { app: 'arcade.shelf', appName: 'Arcade Shelf', event: 'item.added', title: 'A file is added to Shelf', gives: 'file/any' },
+    ];
     case 'list_flows': return [{
       pipeline: { id: 'compress-big-pdfs', name: 'Compress big PDFs', version: 1, outputNodes: ['save'], nodes: [
         { id: 'big', toolId: 'flow.if', inputs: [{ kind: 'external', index: 0 }], options: { test: { field: 'size', op: 'greater', value: '5 MB' } } },

@@ -8,6 +8,7 @@
   import Icon from './Icon.svelte';
   import ResultActions from './ResultActions.svelte';
   import ActivityList from './ActivityList.svelte';
+  import { availableAppEvents, type AppEventChoice } from './arcade';
   import StandardToolForm from './StandardToolForm.svelte';
   import BlockNode from './flow/BlockNode.svelte';
   import { provideFlowCanvas } from './flow/context';
@@ -350,10 +351,16 @@
       ? { ...edge, id: edgeId(connection.source, connection.sourceHandle ?? 'out-0', connection.target), targetHandle: 'in' } : edge);
   }
 
+  // What the connected apps announce, for "When another Arcade app…".
+  let appEvents = $state<AppEventChoice[]>([]);
+  $effect(() => { void availableAppEvents().then((list) => { appEvents = list; }).catch(() => {}); });
+
   function setTrigger(kind: Trigger['kind']): void {
+    const first = appEvents[0];
     trigger = kind === 'folder' ? { kind, path: '', pattern: '' }
       : kind === 'schedule' ? { kind, every: { unit: 'day', at: '09:00' } }
       : kind === 'clipboard' ? { kind, contains: '' }
+      : kind === 'app_event' ? { kind, app: first?.app ?? '', event: first?.event ?? '', title: first?.title ?? '' }
       : { kind };
     const choices = inputChoices;
     if (!choices.includes(inputType)) setInput(choices[0] ?? 'none');
@@ -604,6 +611,7 @@
             <option value="schedule">On a schedule</option>
             <option value="clipboard">When I copy text</option>
             <option value="startup">When Box starts</option>
+            <option value="app_event">When another Arcade app…</option>
           </select>
           {#if trigger.kind === 'folder'}
             <button class="quiet-button wide" onclick={() => void pickTriggerFolder()}><Icon name="folder" size={14} /><span>{trigger.path || 'Choose a folder'}</span></button>
@@ -628,6 +636,19 @@
               <input id="flow-at" type="time" value={every.at} oninput={(event) => setEvery({ ...every, at: (event.currentTarget as HTMLInputElement).value } as Every)} />
             {/if}
             <small>Box has to be running. A time it missed is not caught up.</small>
+          {:else if trigger.kind === 'app_event'}
+            {#if appEvents.length}
+              <label for="flow-app-event">Event</label>
+              <select id="flow-app-event" value={`${trigger.app} ${trigger.event}`} onchange={(event) => {
+                const choice = appEvents.find((item) => `${item.app} ${item.event}` === (event.currentTarget as HTMLSelectElement).value);
+                if (choice) trigger = { kind: 'app_event', app: choice.app, event: choice.event, title: choice.title };
+              }}>
+                {#each appEvents as choice (`${choice.app} ${choice.event}`)}<option value={`${choice.app} ${choice.event}`}>{choice.title}</option>{/each}
+              </select>
+              <small>The app has to be running; the flow gets what it made (text or files).</small>
+            {:else}
+              <small>No connected app announces anything yet. Lens, Shelf and Clipboard 1.2 do: update them in Arcade Tools.</small>
+            {/if}
           {:else if trigger.kind === 'clipboard'}
             <label for="flow-contains">Only text containing</label>
             <input id="flow-contains" value={trigger.contains} placeholder="(empty: any text)" oninput={(event) => { if (trigger.kind === 'clipboard') trigger = { ...trigger, contains: (event.currentTarget as HTMLInputElement).value }; }} />

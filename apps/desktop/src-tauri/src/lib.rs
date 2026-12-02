@@ -35,6 +35,7 @@ mod clipboard_history;
 mod commands;
 mod dashboard;
 mod dropped_files;
+mod flow_events;
 mod flows;
 #[cfg(target_os = "linux")]
 mod hyprland;
@@ -430,6 +431,7 @@ pub fn run(args: Vec<String>) {
             commands::tools::list_activity,
             commands::tools::undo_activity,
             commands::tools::clear_activity,
+            flow_events::available_app_events,
             commands::tools::cancel_job,
             commands::files::select_files,
             commands::files::choose_output_directory,

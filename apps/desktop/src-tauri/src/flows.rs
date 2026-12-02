@@ -66,6 +66,14 @@ pub(crate) enum Trigger {
     },
     /// Once, when Box starts.
     Startup,
+    /// Another Arcade app announced `event` (Link `app.event`), such as Lens capturing text.
+    AppEvent {
+        app: String,
+        event: String,
+        /// How the app names it ("Lens captures text"), kept for the flow's card.
+        #[serde(default)]
+        title: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -95,7 +103,7 @@ pub(crate) struct FlowRun {
     pub at: u64,
     pub ok: bool,
     pub message: String,
-    /// What started it: "folder", "schedule", "clipboard", "startup" or "manual".
+    /// What started it: "folder", "schedule", "clipboard", "startup", "app-event" or "manual".
     pub trigger: String,
 }
 
@@ -240,7 +248,10 @@ fn check_trigger(trigger: &Trigger) -> Result<(), String> {
             Every::Week { day, .. } if *day > 6 => return Err("Choose a day of the week.".into()),
             _ => {}
         },
-        Trigger::Manual | Trigger::Clipboard { .. } | Trigger::Startup => {}
+        Trigger::Manual
+        | Trigger::Clipboard { .. }
+        | Trigger::Startup
+        | Trigger::AppEvent { .. } => {}
     }
     Ok(())
 }
@@ -515,6 +526,7 @@ fn scheduler(app: tauri::AppHandle) {
                 .map(|pipeline| (pipeline.id.clone(), settings(&runtime, &pipeline.id)))
                 .filter(|(_, settings)| settings.enabled)
                 .collect();
+            crate::flow_events::follow(&app, &flows);
             let on: HashSet<&str> = flows.iter().map(|(id, _)| id.as_str()).collect();
             first_seen.retain(|id, _| on.contains(id.as_str()));
             for (id, _) in &flows {

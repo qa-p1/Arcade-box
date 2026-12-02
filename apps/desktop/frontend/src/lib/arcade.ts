@@ -158,6 +158,14 @@ export function draggableArtifact(node: HTMLElement, token: string) {
   };
 }
 
+/** Something another Arcade app announces, which a flow can start on. */
+export interface AppEventChoice { app: string; appName: string; event: string; title: string; gives?: string }
+
+export async function availableAppEvents(): Promise<AppEventChoice[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<AppEventChoice[]>('available_app_events');
+}
+
 export async function cancelJob(jobId: string): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('cancel_job', { jobId });
