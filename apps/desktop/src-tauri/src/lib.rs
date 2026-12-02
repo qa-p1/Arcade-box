@@ -456,6 +456,7 @@ pub fn run(args: Vec<String>) {
             screen_capture::pin_screen_capture,
             commands::files::reveal_artifact,
             commands::files::open_artifact,
+            commands::files::drag_artifact,
             commands::tools::run_context_action,
             commands::files::copy_text,
             open_reviewed_url,

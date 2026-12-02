@@ -2,7 +2,7 @@
   // One card for a job, the same in the Island and on the Jobs page: what it works on, its steps with the current
   // one marked, a bar that only moves forward, the numbers (size, speed, time left), and what to do next.
   import Icon from './Icon.svelte';
-  import { openToolInIsland } from './arcade';
+  import { draggableArtifact, openToolInIsland } from './arcade';
   import type { JobSnapshot } from './contracts';
   import { estimateSecondsLeft, jobOutputTokens, statsText } from './job-format';
   import { plainError } from './plain-errors';
@@ -45,7 +45,7 @@
   }
 </script>
 
-<article class="job-card" class:job-active={active} class:job-failed={failed} aria-label="{title}: {box.jobStatusText(job.status)}">
+{#snippet body()}
   <div class="job-card-head">
     <span class="glyph-tile sm"><Icon name={tool ? box.iconForCategory(tool.category) : 'sparkle'} size={14} /></span>
     <div class="job-card-title">
@@ -95,4 +95,10 @@
       {/if}
     {/if}
   </div>
-</article>
+{/snippet}
+
+{#if !active && outputs.length === 1}
+  <article class="job-card" class:job-failed={failed} aria-label="{title}: {box.jobStatusText(job.status)}" use:draggableArtifact={outputs[0]}>{@render body()}</article>
+{:else}
+  <article class="job-card" class:job-active={active} class:job-failed={failed} aria-label="{title}: {box.jobStatusText(job.status)}">{@render body()}</article>
+{/if}

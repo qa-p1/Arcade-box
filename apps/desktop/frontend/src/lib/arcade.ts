@@ -139,6 +139,25 @@ export async function clearActivity(): Promise<void> {
   await invoke<void>('clear_activity');
 }
 
+/** Drags a file Box made out of the window, to drop into a folder or another app. */
+export async function dragArtifact(token: string): Promise<void> {
+  if (!isDesktopRuntime()) return;
+  await invoke<void>('drag_artifact', { token });
+}
+
+/** Lets a result be dragged out of Box (a native drag of the file behind `token`). */
+export function draggableArtifact(node: HTMLElement, token: string) {
+  let current = token;
+  const start = (event: DragEvent) => { event.preventDefault(); void dragArtifact(current).catch(() => {}); };
+  node.draggable = true;
+  node.title ||= 'Drag to a folder or another app';
+  node.addEventListener('dragstart', start);
+  return {
+    update(next: string) { current = next; },
+    destroy() { node.removeEventListener('dragstart', start); },
+  };
+}
+
 export async function cancelJob(jobId: string): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('cancel_job', { jobId });

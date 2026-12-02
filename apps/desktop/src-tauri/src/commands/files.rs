@@ -177,3 +177,53 @@ pub(crate) fn copy_text(text: String, app: tauri::AppHandle) -> Result<(), Strin
         .write_text(text)
         .map_err(|error| error.to_string())
 }
+
+/// Starts dragging a file Box made, so it can be dropped into a file manager or another app. The page names
+/// the file by its grant; its path stays here.
+#[tauri::command]
+pub(crate) fn drag_artifact(
+    token: String,
+    window: tauri::WebviewWindow,
+    runtime: tauri::State<'_, Arc<Arcade>>,
+) -> Result<(), String> {
+    let path = runtime
+        .grants()
+        .resolve(&token)
+        .map_err(|error| error.to_string())?;
+    let looks_like_image = matches!(
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("png" | "jpg" | "jpeg" | "webp" | "gif")
+    );
+    let target = window.clone();
+    window
+        .run_on_main_thread(move || {
+            // Built here: a drag item isn't Send.
+            let item = drag::DragItem::Files(vec![path.clone()]);
+            let icon = if looks_like_image {
+                drag::Image::File(path)
+            } else {
+                drag::Image::Raw(include_bytes!("../../icons/64x64.png").to_vec())
+            };
+            #[cfg(target_os = "linux")]
+            let handle = match target.gtk_window() {
+                Ok(handle) => handle,
+                Err(_) => return,
+            };
+            #[cfg(not(target_os = "linux"))]
+            let handle = &target;
+            let _ = drag::start_drag(
+                #[cfg(target_os = "linux")]
+                &handle,
+                #[cfg(not(target_os = "linux"))]
+                handle,
+                item,
+                icon,
+                |_, _| {},
+                drag::Options::default(),
+            );
+        })
+        .map_err(|error| error.to_string())
+}

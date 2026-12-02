@@ -5,7 +5,7 @@
   import ImageResult from '../lib/ImageResult.svelte';
   import ToolOutputView from '../lib/ToolOutputView.svelte';
   import ResultActions from '../lib/ResultActions.svelte';
-  import { cancelResultLinkAction } from '../lib/arcade';
+  import { cancelResultLinkAction, draggableArtifact } from '../lib/arcade';
   import { inputPlaceholder, runLabel } from '../lib/tool-presentation';
   import StandardToolForm from '../lib/StandardToolForm.svelte';
   import VideoAssist from '../lib/VideoAssist.svelte';
@@ -364,7 +364,7 @@
                 {#if artifact.mime.startsWith('file/image') || artifact.mime === 'file/svg'}
                   <ImageResult output={artifact} name={box.artifactOutputName(index)} {size} busy={box.artifactActionBusy} onSave={() => box.saveArtifact(artifact.value)} onOpen={() => box.showArtifact(artifact.value, false)} onReveal={() => box.showArtifact(artifact.value, true)} />
                 {:else}
-                <div class="artifact-result-card">
+                <div class="artifact-result-card" use:draggableArtifact={artifact.value}>
                   <span class="artifact-file-icon"><Icon name={box.artifactIcon(artifact.mime)} size={20} /></span>
                   <div class="artifact-result-copy"><strong>{box.artifactOutputName(index)}</strong><span>{#if size}{size} <span aria-hidden="true">·</span> {/if}{typeLabel(artifact.mime)}</span></div>
                   <div class="artifact-actions"><button class="quiet-button" aria-label={`Open ${box.artifactOutputName(index)}`} disabled={box.artifactActionBusy} onclick={() => void box.showArtifact(artifact.value, false)}><Icon name="external" size={14} /><span>Open</span></button><button class="quiet-button" aria-label={`Save ${box.artifactOutputName(index)} as`} disabled={box.artifactActionBusy} onclick={() => void box.saveArtifact(artifact.value)}><Icon name="folder" size={14} /><span>Save as</span></button><button class="quiet-button" aria-label={`Reveal ${box.artifactOutputName(index)} in folder`} disabled={box.artifactActionBusy} onclick={() => void box.showArtifact(artifact.value, true)}><Icon name="folder" size={14} /><span>Reveal</span></button></div>
