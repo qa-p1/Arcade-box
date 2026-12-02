@@ -617,3 +617,18 @@ export async function pipelineLinkActions(): Promise<PipelineLinkAction[]> {
   if (!isDesktopRuntime()) return [];
   return invoke<PipelineLinkAction[]>('pipeline_link_actions');
 }
+
+/** Files and folders dropped on this window, already granted by Box, and how many it couldn't take. */
+export interface DroppedItems {
+  files: SelectedFile[];
+  folders: SelectedDirectory[];
+  skipped: number;
+}
+
+/** Whether something is being dragged over this window, and what was dropped on it. */
+export async function watchFileDrops(onOver: (over: boolean) => void, onDrop: (items: DroppedItems) => void): Promise<() => void> {
+  if (!isDesktopRuntime()) return () => {};
+  const over = await listen<boolean>('arcade://drag-over', ({ payload }) => onOver(Boolean(payload)));
+  const dropped = await listen<DroppedItems>('arcade://files-dropped', ({ payload }) => onDrop(payload));
+  return () => { over(); dropped(); };
+}

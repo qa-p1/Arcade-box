@@ -34,6 +34,7 @@ mod artifact_image;
 mod clipboard_history;
 mod commands;
 mod dashboard;
+mod dropped_files;
 mod flows;
 #[cfg(target_os = "linux")]
 mod hyprland;

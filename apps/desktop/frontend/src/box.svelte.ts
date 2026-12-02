@@ -5,7 +5,8 @@ import { announceTheme, copyText, currentSurface, dashboardReady, openDashboard,
 import { onMount, tick } from 'svelte';
 import { cancelResultLinkAction, overlapState, pickPeerClipboard, watchLinkChanged, type OverlapState } from './lib/arcade';
 import type { IconName } from './lib/icon-names';
-import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
+import type { DroppedItems } from './lib/arcade';
+import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
 import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem } from './lib/standard-ui';
@@ -148,6 +149,10 @@ export function createBox() {
   });
   let toolOptions = $state<Record<string, string>>({});
   let selectedFiles = $state<SelectedFile[]>([]);
+  // Something is being dragged over the window, and files dropped while no tool was open, for the tool picked next.
+  let dragOver = $state(false);
+  let droppedFiles = $state<SelectedFile[]>([]);
+  let dropNotice = $state('');
   let selectedInputFolders = $state<SelectedDirectory[]>([]);
   let textInputMode = $state<'text' | 'file'>('text');
   let fileSelectionError = $state('');
@@ -207,7 +212,13 @@ export function createBox() {
   // The empty Island offers what is on the clipboard first, then favourites, then tools used lately.
   const runnableContextSuggestions = $derived.by((): QuickSuggestion[] => {
     const runnable = (toolId: string) => { const tool = toolById.get(toolId); return Boolean(tool && isRunnable(tool)); };
-    const rows: QuickSuggestion[] = contextSuggestions.filter((suggestion) => runnable(suggestion.toolId)).map((suggestion) => ({ ...suggestion, group: 'clipboard' }));
+    // Files dropped on the empty Island: the tools that take all of them come first.
+    const forDrop: QuickSuggestion[] = droppedFiles.length
+      ? tools.filter((tool) => isRunnable(tool) && usesFileInput(tool) && droppedFiles.every((file) => acceptsSelectedFile(tool, file))
+        && (droppedFiles.length === 1 || fileList(tool).multiple)).slice(0, 8)
+        .map((tool) => ({ toolId: tool.id, reason: tool.description, group: 'dropped' as const }))
+      : [];
+    const rows: QuickSuggestion[] = [...forDrop, ...contextSuggestions.filter((suggestion) => runnable(suggestion.toolId)).map((suggestion) => ({ ...suggestion, group: 'clipboard' as const }))];
     const shown = new Set(rows.map((row) => row.toolId));
     for (const toolId of favorites.filter((id) => runnable(id) && !shown.has(id)).slice(0, 4)) {
       rows.push({ toolId, reason: 'Favorite', group: 'favorite' });
@@ -442,12 +453,15 @@ export function createBox() {
       if (!selectedTool) void tick().then(() => searchInput?.focus());
     }).then((unlisten) => { if (disposed) unlisten(); else stopWatchingFocus = unlisten; });
     void watchJobUpdates(acceptJobSnapshot).then((unlisten) => { if (disposed) unlisten(); else stopWatchingJobs = unlisten; });
+    let stopDrops = () => {};
+    if (surface !== 'dashboard') void watchFileDrops((over) => { dragOver = over; }, acceptDroppedItems).then((stop) => { if (disposed) stop(); else stopDrops = stop; });
     let stopPeers = () => {};
     void watchLinkChanged(() => void refreshPeerState()).then((stop) => { if (disposed) stop(); else stopPeers = stop; });
     void watchShortcutStatus(acceptShortcutStatus).then((unlisten) => { if (disposed) unlisten(); else stopWatchingShortcut = unlisten; });
     return () => {
       stopWatchingFocus();
       stopPeers();
+      stopDrops();
       if (peerRequestId) void cancelResultLinkAction(peerRequestId);
       disposed = true;
       stopWatchingShown();
@@ -646,6 +660,12 @@ export function createBox() {
     selectedFiles = [];
     selectedInputFolders = [];
     textInputMode = 'text';
+    if (droppedFiles.length && usesFileInput(tool) && droppedFiles.every((file) => acceptsSelectedFile(tool, file))) {
+      selectedFiles = fileList(tool).multiple || droppedFiles.length === 1 ? droppedFiles : [];
+      if (hasTextFileSwitch(tool)) textInputMode = 'file';
+    }
+    droppedFiles = [];
+    dropNotice = '';
     if (!pendingLink) inputText = clipboardInputFor(tool.id);
     fileSelectionError = '';
     screenCaptureBusy = false;
@@ -1526,6 +1546,37 @@ export function createBox() {
     return toolId === 'arcade.screen.recorder';
   }
 
+  /** Files or folders dropped on the Island: into the open tool, or held for the tool picked next. */
+  function acceptDroppedItems(items: DroppedItems): void {
+    dragOver = false;
+    const skipped = items.skipped ? ` ${items.skipped === 1 ? 'One item' : `${items.skipped} items`} couldn't be read.` : '';
+    const tool = selectedTool;
+    if (tool && !(activeJob && jobIsActive(activeJob)) && !running) {
+      if (tool.ui?.input.kind === 'folder') {
+        const add = inputFolderSelectionHandler(viewGeneration, tool.id);
+        for (const folder of items.folders) add(folder);
+        if (items.files.length) fileSelectionError = `${tool.name} works on folders. Drop a folder instead.${skipped}`;
+        return;
+      }
+      if (usesFileInput(tool)) {
+        if (hasTextFileSwitch(tool)) textInputMode = 'file';
+        if (items.files.length) addInputFiles(tool, items.files);
+        else fileSelectionError = `${tool.name} works on files. Drop a file instead.${skipped}`;
+        if (skipped && !fileSelectionError) fileSelectionError = skipped.trim();
+        return;
+      }
+      fileSelectionError = `${tool.name} doesn't take files. Go back to search to see the tools that do.`;
+      return;
+    }
+    if (tool) return;
+    droppedFiles = items.files;
+    query = '';
+    const names = items.files.map((file) => file.name);
+    dropNotice = items.files.length
+      ? `${names.length === 1 ? names[0] : `${names.length} files`} — pick what to do with ${names.length === 1 ? 'it' : 'them'}.${skipped}`
+      : items.folders.length ? 'Folders work with Duplicate File Finder and Disk / Folder Size Analyzer: open one, then drop the folder on it.' : `Nothing Box can open was dropped.${skipped}`;
+  }
+
   async function chooseInputFile(): Promise<void> {
     const tool = selectedTool;
     if (!tool) return;
@@ -1534,6 +1585,15 @@ export function createBox() {
     try {
       const chosen = await selectFiles();
       if (generation !== viewGeneration || selectedTool?.id !== tool.id) return;
+      addInputFiles(tool, chosen);
+    } catch (error) {
+      if (generation === viewGeneration && selectedTool?.id === tool.id) fileSelectionError = messageOf(error);
+    }
+  }
+
+  /** Adds files the person picked or dropped to the open tool, keeping its rules (how many, which kinds). */
+  function addInputFiles(tool: ToolSummary, chosen: SelectedFile[]): void {
+    {
       if (chosen.length === 0) return;
       if (tool.id === 'arcade.pdf.watermark') {
         const candidates = [...selectedFiles, ...chosen.filter((file) => !selectedFiles.some((existing) => existing.token === file.token))];
@@ -1587,8 +1647,6 @@ export function createBox() {
         return;
       }
       selectedFiles = chosen;
-    } catch (error) {
-      if (generation === viewGeneration && selectedTool?.id === tool.id) fileSelectionError = messageOf(error);
     }
   }
 
@@ -1920,6 +1978,10 @@ export function createBox() {
     set providersLoaded(value) { providersLoaded = value; },
     get providerCapabilities() { return providerCapabilities; },
     get screenOcrAvailable() { return screenOcrAvailable; },
+    get dragOver() { return dragOver; },
+    get droppedFiles() { return droppedFiles; },
+    get dropNotice() { return dropNotice; },
+    clearDropped() { droppedFiles = []; dropNotice = ''; },
     get backgroundJobs() { return backgroundJobs; },
     set backgroundJobs(value) { backgroundJobs = value; },
     get screenStatus() { return screenStatus; },

@@ -16,6 +16,7 @@
   import ScreenRuler from '../lib/ScreenRuler.svelte';
   import ClipboardHistoryView from '../lib/ClipboardHistoryView.svelte';
   import TimerView from '../lib/TimerView.svelte';
+  import JobCard from '../lib/JobCard.svelte';
   import { acceptsTextInput, isRunnable, privacyLabel, typeLabel, usesFileInput } from '../lib/tool-utils';
   import { standardUiOptionsProblem } from '../lib/standard-ui';
   import { useBox } from '../box.svelte';
@@ -37,6 +38,8 @@
     <button type="button" class="btn ghost icon-only sm" class:favorite-on={box.isFavorite(box.selectedTool.id)} aria-label={box.isFavorite(box.selectedTool.id) ? `Remove ${box.selectedTool.name} from favorites` : `Add ${box.selectedTool.name} to favorites`} aria-pressed={box.isFavorite(box.selectedTool.id)} title={box.isFavorite(box.selectedTool.id) ? 'Remove from favorites' : 'Add to favorites'} onclick={(event) => box.selectedTool && void box.toggleFavorite(box.selectedTool, event)}><Icon name="star" size={15} /></button>
     <button type="button" class="btn ghost sm open-dashboard" aria-label="Open dashboard" title="Open dashboard" onclick={box.toggleDashboard}><Icon name="apps" size={14} /><span class="open-dashboard-label">Open dashboard</span></button>
   </header>
+
+  {#if box.activeJob && box.jobIsActive(box.activeJob)}<JobCard job={box.activeJob} />{/if}
 
   {#if !isRunnable(box.selectedTool)}
     <div class="notice-card planned-notice">
@@ -193,14 +196,6 @@
     </div>
 
     {#if box.running && box.peerRequestId && (box.overlaps.lensCapture || box.overlaps.clipboardPick)}<div class="active-job-card" role="status"><span>Waiting for your selection…</span><button class="quiet-button" onclick={() => void cancelResultLinkAction(box.peerRequestId)}>Cancel action</button></div>{/if}
-    {#if box.activeJob && box.jobIsActive(box.activeJob)}
-      <div class="active-job-card" role="region" aria-label="{box.selectedTool.name} background job">
-        <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{box.jobStatusText(box.activeJob.status)} in the background.</span>
-        <span class="active-job-symbol"><span class="spinner"></span></span>
-        <div class="active-job-copy"><strong>{box.jobStatusText(box.activeJob.status)} in the background</strong><span>{box.activeJob.message || 'You can close Arcade Island; this work will continue.'}</span><div class="job-progress-track" class:indeterminate={box.activeJob.progress === null} role="progressbar" aria-label="{box.selectedTool.name} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={box.activeJob.progress === null ? undefined : Math.round(Math.max(0, Math.min(1, box.activeJob.progress)) * 100)} aria-valuetext={box.activeJob.progress === null ? 'Progress is not available' : `${Math.round(Math.max(0, Math.min(1, box.activeJob.progress)) * 100)} percent`}><span style={box.activeJob.progress === null ? undefined : `width:${Math.max(0, Math.min(100, box.activeJob.progress * 100))}%`}></span></div></div>
-        <button class="quiet-button cancel-job-button" disabled={box.cancellingJobId === box.activeJob.id || box.activeJob.status === 'cancelling'} onclick={() => { if (box.activeJob) void box.cancelBackgroundJob(box.activeJob); }}><Icon name="close" size={14} /><span>Cancel</span></button>
-      </div>
-    {/if}
 
     {#if box.runError}
       <div class="notice-card error-notice" role="alert">

@@ -7,7 +7,7 @@
   import { useBox } from '../box.svelte';
 
   const box = useBox();
-  const groupLabels = { clipboard: 'From your clipboard', favorite: 'Favorites', recent: 'Recent' } as const;
+  const groupLabels = { dropped: 'For what you dropped', clipboard: 'From your clipboard', favorite: 'Favorites', recent: 'Recent' } as const;
   const shortcut = $derived(box.shortcutInfo?.triggerDescription || box.shortcutInfo?.trigger_description || '');
 </script>
 {#if box.pendingLink}
@@ -81,7 +81,8 @@
       {/each}
     {/if}
   </div>
-{:else if box.focused && box.runnableContextSuggestions.length > 0}
+{:else if box.dropNotice || (box.focused && box.runnableContextSuggestions.length > 0)}
+  {#if box.dropNotice}<p class="drop-notice" role="status"><Icon name="file" size={14} /><span>{box.dropNotice}</span><button type="button" class="btn ghost sm" onclick={box.clearDropped}>Clear</button></p>{/if}
   <div class="overlay-body context-panel" id="context-list" role="listbox" aria-label="Suggestions">
     {#each box.runnableContextSuggestions as suggestion, index}
       {@const suggestedTool = box.toolById.get(suggestion.toolId)}
@@ -110,6 +111,8 @@
   .island-mark { width: 24px; height: 24px; }
   .shortcut-hint { flex: none; }
   .search-panel, .context-panel { max-height: min(calc(var(--island-canvas, 100dvh) * .56), 452px); padding: var(--sp-4) var(--sp-6) var(--sp-6); overscroll-behavior: contain; }
+  .drop-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: var(--sp-10) var(--sp-10) 0; color: var(--text); font-size: var(--fs-small); }
+  .drop-notice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .group-label { padding: var(--sp-10) var(--sp-10) var(--sp-4); color: var(--muted); }
   .result-row { position: relative; min-width: 0; }
   .overlay-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }

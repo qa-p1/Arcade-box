@@ -529,12 +529,14 @@ pub(crate) fn island_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWind
         eprintln!("Could not attach Island WebView cleanup: {error}");
     }
     let close_window = window.clone();
+    let drop_window = window.clone();
     window.on_window_event(move |event| match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
             // Closing the window releases its WebView; Box stays resident.
             api.prevent_close();
             request_hide_island(&close_window, std::time::Duration::ZERO);
         }
+        tauri::WindowEvent::DragDrop(drop) => crate::dropped_files::handle(&drop_window, drop),
         tauri::WindowEvent::Destroyed => {
             let mut state = ISLAND_VISIBILITY
                 .lock()

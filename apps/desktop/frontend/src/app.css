@@ -358,6 +358,32 @@ button { color: inherit; }
 .active-job-copy > span { overflow: hidden; color: var(--muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
 .active-job-card .quiet-button { min-height: 28px; padding-inline: 7px; font-size: var(--fs-small); }
 
+/* One job card for the Island and the Jobs page: title, steps, a bar that only moves forward, the numbers, actions. */
+.job-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-1); }
+.job-card.job-failed { border-color: color-mix(in srgb, var(--danger, #e5484d) 45%, var(--line-strong)); }
+.job-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.job-card-title { display: grid; min-width: 0; flex: 1; }
+.job-card-title strong { overflow: hidden; color: var(--text); font-size: var(--fs-body, 14px); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.job-card-title span { color: var(--muted); font-size: var(--fs-small); }
+.job-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.job-steps li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--fs-small); }
+.job-steps li.step-done { color: var(--text); background: var(--hover); }
+.job-steps li.step-current { border-color: var(--accent, var(--ink-2)); color: var(--text); font-weight: 600; }
+.job-card .job-progress-track { height: 6px; margin: 0; }
+.job-card-numbers { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.job-card-numbers > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-percent { flex: 0 0 auto; color: var(--text); font-weight: 600; }
+.job-card-note { margin: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--fs-small); }
+.job-card.job-failed .job-card-note { color: var(--text); }
+.job-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.job-card-actions:empty { display: none; }
+.job-card-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
+/* In the Island the running job sits right under the tool's name, not below its options. */
+.tool-view > .job-card { margin: 4px 0 12px; }
+.job-section + .job-section { margin-top: 22px; }
+.job-section h2 { margin: 0 0 10px; color: var(--muted); font-size: var(--fs-small); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.job-list { display: grid; gap: 10px; }
+
 @media (max-width: 600px) {
   .media-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .artifact-result-card { flex-wrap: wrap; }
@@ -616,3 +642,7 @@ button { color: inherit; }
 }
 /* Settings rows that do not apply right now (Box clipboard history while Arcade Clipboard keeps it). */
 .list > .row.hidden { display: none; }
+
+/* A file dragged over the Island from the file manager. */
+.drop-overlay { position: absolute; inset: 6px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--surface-1) 88%, transparent); pointer-events: none; }
+.drop-overlay span { padding: 8px 14px; border-radius: 999px; color: var(--text); background: var(--surface-2, var(--surface-1)); font-weight: 600; }
