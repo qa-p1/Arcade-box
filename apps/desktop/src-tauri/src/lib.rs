@@ -42,6 +42,7 @@ pub mod installer;
 mod installer_ui;
 mod instance;
 mod island;
+mod job_notice;
 mod link;
 mod login;
 mod media_preview;
@@ -290,6 +291,7 @@ pub fn run(args: Vec<String>) {
                 runtime.clone(),
                 Arc::new(move |snapshot| {
                     link::job_update(&event_app, &snapshot);
+                    job_notice::job_update(&event_app, &snapshot);
                     let _ = event_app.emit("arcade://job-update", snapshot);
                 }),
             )?;
@@ -425,6 +427,9 @@ pub fn run(args: Vec<String>) {
             commands::tools::start_job,
             commands::tools::preview_tool,
             commands::tools::media_info,
+            commands::tools::list_activity,
+            commands::tools::undo_activity,
+            commands::tools::clear_activity,
             commands::tools::cancel_job,
             commands::files::select_files,
             commands::files::choose_output_directory,

@@ -50,7 +50,25 @@ const MIGRATIONS: &[&str] = &[
      CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, tool_id TEXT NOT NULL, status TEXT NOT NULL, progress REAL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);\
      CREATE TABLE IF NOT EXISTS provider_choices (capability TEXT PRIMARY KEY, executable_path TEXT NOT NULL);",
     "CREATE INDEX IF NOT EXISTS jobs_updated_at_idx ON jobs(updated_at DESC, created_at DESC);",
+    // What Arcade Box changed in your files (a flow moved or renamed one), so it can be undone. Unlike history,
+    // this keeps paths: undoing needs them. Only the latest ACTIVITY_KEPT entries stay.
+    "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL, destination TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, undone INTEGER NOT NULL DEFAULT 0);",
 ];
+
+const ACTIVITY_KEPT: i64 = 300;
+
+/// One change Arcade Box made to a file: `source` became `destination`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityEntry {
+    pub id: i64,
+    /// "move" or "rename".
+    pub kind: String,
+    pub source: String,
+    pub destination: String,
+    pub created_at: String,
+    pub undone: bool,
+}
 
 impl Storage {
     pub fn open(path: &Path) -> Result<Self, rusqlite::Error> {
@@ -256,6 +274,66 @@ impl Storage {
             )?;
         }
         transaction.commit()
+    }
+
+    pub fn record_activity(
+        &self,
+        kind: &str,
+        source: &Path,
+        destination: &Path,
+    ) -> Result<(), rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        connection.execute(
+            "INSERT INTO activity (kind, source, destination) VALUES (?1, ?2, ?3)",
+            params![
+                kind,
+                source.to_string_lossy(),
+                destination.to_string_lossy()
+            ],
+        )?;
+        connection.execute(
+            "DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - ?1",
+            [ACTIVITY_KEPT],
+        )?;
+        Ok(())
+    }
+
+    pub fn activity(&self, limit: usize) -> Result<Vec<ActivityEntry>, rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        let mut statement = connection.prepare(
+            "SELECT id, kind, source, destination, created_at, undone FROM activity ORDER BY id DESC LIMIT ?1",
+        )?;
+        statement
+            .query_map([limit as i64], |row| {
+                Ok(ActivityEntry {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    source: row.get(2)?,
+                    destination: row.get(3)?,
+                    created_at: row.get(4)?,
+                    undone: row.get::<_, i64>(5)? != 0,
+                })
+            })?
+            .collect()
+    }
+
+    pub fn activity_entry(&self, id: i64) -> Result<Option<ActivityEntry>, rusqlite::Error> {
+        Ok(self
+            .activity(ACTIVITY_KEPT as usize)?
+            .into_iter()
+            .find(|entry| entry.id == id))
+    }
+
+    pub fn mark_activity_undone(&self, id: i64) -> Result<(), rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        connection.execute("UPDATE activity SET undone = 1 WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn clear_activity(&self) -> Result<(), rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        connection.execute("DELETE FROM activity", [])?;
+        Ok(())
     }
 
     pub fn setting(&self, key: &str) -> Result<Option<String>, rusqlite::Error> {
@@ -475,7 +553,9 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(versions, [1, 2, 99]);
+        // Every migration this Box knows, then the newer Box's own, untouched.
+        let expected: Vec<i64> = (1..=MIGRATIONS.len() as i64).chain([99]).collect();
+        assert_eq!(versions, expected);
         let note: String = connection
             .query_row("SELECT note FROM future_things WHERE id = 1", [], |row| {
                 row.get(0)

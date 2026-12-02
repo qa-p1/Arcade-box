@@ -114,6 +114,31 @@ export async function mediaInfo(url: string): Promise<MediaInfo> {
   return invoke<MediaInfo>('media_info', { url });
 }
 
+/** One change Arcade Box made to a file (arcade-core `storage::ActivityEntry`). */
+export interface ActivityEntry {
+  id: number;
+  kind: 'move' | 'rename';
+  source: string;
+  destination: string;
+  createdAt: string;
+  undone: boolean;
+}
+
+export async function listActivity(): Promise<ActivityEntry[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<ActivityEntry[]>('list_activity');
+}
+
+export async function undoActivity(id: number): Promise<void> {
+  requireDesktopRuntime();
+  await invoke<void>('undo_activity', { id });
+}
+
+export async function clearActivity(): Promise<void> {
+  requireDesktopRuntime();
+  await invoke<void>('clear_activity');
+}
+
 export async function cancelJob(jobId: string): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('cancel_job', { jobId });
@@ -129,12 +154,12 @@ export async function watchJobUpdates(handler: (job: JobSnapshot) => void): Prom
   return listen<JobSnapshot>('arcade://job-update', ({ payload }) => handler(payload));
 }
 
-export async function getPreference(key: 'onboarding_complete' | 'theme'): Promise<string | null> {
+export async function getPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page'): Promise<string | null> {
   requireDesktopRuntime();
   return invoke<string | null>('get_preference', { key });
 }
 
-export async function setPreference(key: 'onboarding_complete' | 'theme', value: string): Promise<void> {
+export async function setPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page', value: string): Promise<void> {
   requireDesktopRuntime();
   await invoke<void>('set_preference', { key, value });
 }

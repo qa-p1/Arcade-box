@@ -7,6 +7,7 @@
   import '@xyflow/svelte/dist/style.css';
   import Icon from './Icon.svelte';
   import ResultActions from './ResultActions.svelte';
+  import ActivityList from './ActivityList.svelte';
   import StandardToolForm from './StandardToolForm.svelte';
   import BlockNode from './flow/BlockNode.svelte';
   import { provideFlowCanvas } from './flow/context';
@@ -550,6 +551,7 @@
         </div>
       </section>
     {/if}
+    <ActivityList />
   </section>
 {:else}
   <section class="flow-editor" aria-label="Flow editor">

@@ -144,6 +144,12 @@ export function createBox() {
   let outputPage = $state(0);
   const fileOutputs = $derived(activeResult?.outputs.filter((output) => output.kind === 'artifact' || output.kind === 'file') ?? []);
   $effect(() => { activeResult; outputPage = 0; });
+  // Saved once the page you left has been restored, so the first page shown doesn't overwrite it.
+  let dashboardPageRestored = $state(false);
+  $effect(() => {
+    const page = catalogMode;
+    if (surface === 'dashboard' && dashboardPageRestored && hasDesktopBridge()) void setPreference('dashboard_page', page).catch(() => {});
+  });
   // Opening Engines is when the user looks at their providers: re-check them all.
   $effect(() => {
     if (catalogMode !== 'engines') return;
@@ -560,6 +566,13 @@ export function createBox() {
       // Optional providers and desktop portals must not hold up search or onboarding.
       void listProviders().then((items) => { providers = items; providersLoaded = true; providerError = ''; })
         .catch((error) => { providerError = messageOf(error); });
+      // The dashboard reopens on the page you left, unless it was opened for a page.
+      if (surface === 'dashboard') {
+        void getPreference('dashboard_page')
+          .then((page) => { if (page && catalogMode === 'all' && !dashboardQuery) showPage(page); })
+          .catch(() => {})
+          .finally(() => { dashboardPageRestored = true; });
+      }
       void refreshPeerState();
       void screenRecordingStatus().then((status) => { screenRecording = status; }).catch(() => {});
       void pastePlainStatus().then((status) => { plainPasteStatus = status; }).catch(() => {});
@@ -879,6 +892,13 @@ export function createBox() {
   function handleWindowKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
     const command = event.metaKey || event.ctrlKey;
+    // ⌘, opens Settings, as in every Arcade app.
+    if (command && event.key === ',') {
+      event.preventDefault();
+      if (surface === 'dashboard') showPage('settings');
+      else void openDashboard('settings').catch((error) => (catalogError = messageOf(error)));
+      return;
+    }
     if (surface === 'dashboard') {
       // A normal window: Esc doesn't close it; ⌘K and / go to the catalog search.
       if ((command && event.key.toLowerCase() === 'k') || (event.key === '/' && !isEditableTarget(event.target))) {

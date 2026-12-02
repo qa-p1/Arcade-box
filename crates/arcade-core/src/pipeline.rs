@@ -1273,6 +1273,40 @@ fn granted(runtime: &Arcade, node: &PipelineNode, path: &Path) -> Result<ToolVal
         .map_err(|e| PipelineError::StageFailed(node.id.clone(), e.to_string()))
 }
 
+/// Puts a file a flow moved or renamed back where it was (the dashboard's Undo).
+pub fn undo_activity(runtime: &Arcade, id: i64) -> Result<(), String> {
+    let entry = runtime
+        .storage()
+        .activity_entry(id)
+        .map_err(|e| e.to_string())?
+        .ok_or("That change is no longer in the list")?;
+    if entry.undone {
+        return Err("That change was already undone".into());
+    }
+    let (from, to) = (Path::new(&entry.destination), Path::new(&entry.source));
+    if !from.exists() {
+        return Err(format!(
+            "{} is no longer there, so there is nothing to put back",
+            from.display()
+        ));
+    }
+    if to.exists() {
+        return Err(format!(
+            "Another file is now at {}. Move or rename it first, then undo again.",
+            to.display()
+        ));
+    }
+    if let Some(folder) = to.parent() {
+        std::fs::create_dir_all(folder)
+            .map_err(|e| format!("Couldn’t open {}: {e}", folder.display()))?;
+    }
+    move_file(from, to).map_err(|e| format!("Couldn’t put {} back: {e}", from.display()))?;
+    runtime
+        .storage()
+        .mark_activity_undone(id)
+        .map_err(|e| e.to_string())
+}
+
 /// Moves `from` to `to`, copying when they are on different drives.
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     if std::fs::rename(from, to).is_ok() {
@@ -1310,6 +1344,9 @@ fn rename(
             format!("cannot rename {}: {e}", path.display()),
         )
     })?;
+    let _ = runtime
+        .storage()
+        .record_activity("rename", &path, &destination);
     granted(runtime, node, &destination)
 }
 
@@ -1347,6 +1384,9 @@ fn move_to(
             format!("cannot move {}: {e}", path.display()),
         )
     })?;
+    let _ = runtime
+        .storage()
+        .record_activity("move", &path, &destination);
     granted(runtime, node, &destination)
 }
 
@@ -2326,6 +2366,24 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert!(!file.exists());
+        // Both changes are in Activity, newest first, and Undo walks them back to where the file started.
+        let activity = runtime.storage().activity(10).unwrap();
+        assert_eq!(
+            activity
+                .iter()
+                .map(|entry| entry.kind.as_str())
+                .collect::<Vec<_>>(),
+            ["move", "rename"]
+        );
+        assert!(
+            undo_activity(&runtime, activity[1].id).is_err(),
+            "rename first would leave the moved file behind"
+        );
+        undo_activity(&runtime, activity[0].id).unwrap();
+        undo_activity(&runtime, activity[1].id).unwrap();
+        assert!(file.exists() && !moved.exists());
+        assert!(undo_activity(&runtime, activity[0].id).is_err());
+        std::fs::rename(&file, inbox.path().join("elsewhere.pdf")).unwrap();
         // The flow's result is published as a copy of the moved file.
         let published = runtime.grants().resolve(&out["tell"][0].value).unwrap();
         assert!(published.ends_with("invoice Scan 3.pdf"), "{published:?}");

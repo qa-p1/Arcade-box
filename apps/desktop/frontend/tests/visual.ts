@@ -123,6 +123,11 @@ mockIPC((command, args) => {
     }
     case 'list_favorites': return (new URLSearchParams(location.search).get('favorites') ?? '').split(',').filter(Boolean);
     case 'get_history': case 'list_pipelines': case 'list_plugins': return [];
+    case 'list_activity': return [
+      { id: 2, kind: 'move', source: '/home/you/Downloads/invoice Scan 3.pdf', destination: '/home/you/Documents/Invoices/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: false },
+      { id: 1, kind: 'rename', source: '/home/you/Downloads/Scan 3.pdf', destination: '/home/you/Downloads/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: true },
+    ];
+    case 'undo_activity': case 'clear_activity': return;
     case 'list_flows': return [{
       pipeline: { id: 'compress-big-pdfs', name: 'Compress big PDFs', version: 1, outputNodes: ['save'], nodes: [
         { id: 'big', toolId: 'flow.if', inputs: [{ kind: 'external', index: 0 }], options: { test: { field: 'size', op: 'greater', value: '5 MB' } } },

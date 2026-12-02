@@ -1,0 +1,42 @@
+[
+  {
+    "pattern": "sign in to confirm you.?re not a bot|confirm you.?re not a robot",
+    "message": "The site wants to check you are not a robot before it lets this download through. Wait a few minutes and try again, or update yt-dlp in Engines & dependencies."
+  },
+  {
+    "pattern": "compatible system yt-dlp was not found",
+    "message": "Downloading needs yt-dlp, which is not installed. Open Engines & dependencies to add it."
+  },
+  {
+    "pattern": "no compatible (\\w+) provider",
+    "message": "This tool needs $1, which is not installed. Open Engines & dependencies to add it."
+  },
+  {
+    "pattern": "unsupported url",
+    "message": "Box can’t download from this site. Check the link, or use Download file for a direct link to a file."
+  },
+  {
+    "pattern": "video unavailable|this video is private|private video|has been removed",
+    "message": "This video can’t be opened. It may be private, removed, or blocked where you are."
+  },
+  {
+    "pattern": "http error 404|\\b404\\b.*not found",
+    "message": "Nothing was found at that link (404). Check that it is complete and still works in your browser."
+  },
+  {
+    "pattern": "http error 429|too many requests",
+    "message": "The site is limiting requests right now. Wait a few minutes and try again."
+  },
+  {
+    "pattern": "\\btimed out\\b",
+    "message": "The site took too long to answer. Check your connection and try again."
+  },
+  {
+    "pattern": "could not resolve host|name or service not known",
+    "message": "Box couldn’t reach that site. Check the address and your internet connection."
+  },
+  {
+    "pattern": "no space left on device",
+    "message": "Your disk is full. Free some space, or choose another Save to folder, and try again."
+  }
+]

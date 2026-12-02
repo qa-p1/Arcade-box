@@ -86,7 +86,10 @@ pub(crate) fn get_preference(
     key: String,
     runtime: tauri::State<'_, Arc<Arcade>>,
 ) -> Result<Option<String>, String> {
-    if !matches!(key.as_str(), "onboarding_complete" | "theme") {
+    if !matches!(
+        key.as_str(),
+        "onboarding_complete" | "theme" | "dashboard_page"
+    ) {
         return Err("Unknown preference".into());
     }
     runtime
@@ -104,6 +107,8 @@ pub(crate) fn set_preference(
     let valid = match key.as_str() {
         "onboarding_complete" => matches!(value.as_str(), "true" | "false"),
         "theme" => matches!(value.as_str(), "system" | "light" | "dark"),
+        // The dashboard reopens on the page you left it on.
+        "dashboard_page" => crate::dashboard::PAGES.contains(&value.as_str()),
         _ => false,
     };
     if !valid {
@@ -178,6 +183,30 @@ pub(crate) fn preview_tool(
 #[tauri::command(async)]
 pub(crate) fn media_info(url: String) -> Result<arcade_core::web::MediaInfo, String> {
     arcade_core::web::media_info(&url, &std::sync::atomic::AtomicBool::new(false))
+}
+
+/// What Arcade Box changed in your files (flows' Move and Rename), newest first.
+#[tauri::command(async)]
+pub(crate) fn list_activity(
+    runtime: tauri::State<'_, Arc<Arcade>>,
+) -> Result<Vec<arcade_core::storage::ActivityEntry>, String> {
+    runtime
+        .storage()
+        .activity(100)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub(crate) fn undo_activity(id: i64, runtime: tauri::State<'_, Arc<Arcade>>) -> Result<(), String> {
+    arcade_core::pipeline::undo_activity(&runtime, id)
+}
+
+#[tauri::command(async)]
+pub(crate) fn clear_activity(runtime: tauri::State<'_, Arc<Arcade>>) -> Result<(), String> {
+    runtime
+        .storage()
+        .clear_activity()
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]
