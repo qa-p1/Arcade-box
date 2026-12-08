@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   gates:
-    uses: qa-p1/Arcade-Link/.github/workflows/app-gates.yml@v1.1.0
+    uses: qa-p1/Arcade-Link/.github/workflows/app-gates.yml@v1.2.0
     with:
       app: arcade.box
       name: box
@@ -77,7 +77,7 @@ jobs:
   # Tier 1 (headless Hyprland) blocks on any failure; Tier 2 (sway, KWin, Mutter, X11) on a crash or data loss.
   desktop:
     needs: gates
-    uses: qa-p1/Arcade-Link/.github/workflows/desktop-e2e.yml@v1.1.0
+    uses: qa-p1/Arcade-Link/.github/workflows/desktop-e2e.yml@v1.2.0
     with:
       name: box
       test: tests/desktop/island_desktop.py
@@ -86,7 +86,7 @@ jobs:
       link-ref: v1.1.0
   desktop-tier2:
     needs: gates
-    uses: qa-p1/Arcade-Link/.github/workflows/desktop-tier2.yml@v1.1.0
+    uses: qa-p1/Arcade-Link/.github/workflows/desktop-tier2.yml@v1.2.0
     with:
       artifact: gate-appimage
       # smoke.py installs Box, then starts the downloaded AppImage: a window-opening argument such as --dashboard

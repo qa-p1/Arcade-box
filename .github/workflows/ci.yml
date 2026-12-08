@@ -195,7 +195,7 @@ jobs:
 
   desktop:
     needs: check
-    uses: qa-p1/Arcade-Link/.github/workflows/desktop-e2e.yml@v1.1.0
+    uses: qa-p1/Arcade-Link/.github/workflows/desktop-e2e.yml@v1.2.0
     with:
       name: box
       test: tests/desktop/island_desktop.py
