@@ -34,5 +34,8 @@ different page size (RUSTSEC-2026-0459). Box opens only its own `arcade.sqlite3`
 it was given, so only someone who can already write Box's data could plant such a pair. The fixed SQLite needs
 rusqlite 0.41, which needs Rust 1.89; it lands when the Arcade fleet moves to that toolchain (`docs/v1/DECISIONS.md`
 D6).
+calamine 0.38 can panic or allocate without bound on a crafted `.xls`, `.xlsb` or `.ods` (RUSTSEC-2026-0628). Box
+reads only a spreadsheet the user picks for a conversion job, after a 100 MB input cap, and a panic ends only that job;
+a hostile file can still use a lot of memory before it fails. The fix is calamine 0.39, which needs Rust 1.89 (D6).
 Plugins run on Wasmtime's 36 LTS line, which receives security fixes. Third-party licences, including the native
 libraries in the Linux AppImage, are in `THIRD_PARTY_NOTICES.md` (`scripts/notices.py`, `scripts/native-notices.py`).
