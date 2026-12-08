@@ -107,7 +107,7 @@ export function createBox() {
   let tesseractBusy = $state(false);
   let tesseractMessage = $state('');
   const tesseractMissing = $derived(!providers.some((provider) => provider.capability === 'ocr.tesseract' && provider.compatible));
-  let overlaps = $state<OverlapState>({ lensCapture: false, lensActions: false, clipboardPick: false });
+  let overlaps = $state<OverlapState>({ lensCapture: false, lensActions: false, clipboardPick: false, control: false });
   let peerRequestId = $state('');
   let providersLoaded = $state(false);
   // Capabilities from compatible providers; null until detection finishes so

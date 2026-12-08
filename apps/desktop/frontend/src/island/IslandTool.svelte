@@ -5,7 +5,7 @@
   import ImageResult from '../lib/ImageResult.svelte';
   import ToolOutputView from '../lib/ToolOutputView.svelte';
   import ResultActions from '../lib/ResultActions.svelte';
-  import { cancelResultLinkAction, draggableArtifact } from '../lib/arcade';
+  import { cancelResultLinkAction, draggableArtifact, getConnectedApp } from '../lib/arcade';
   import { inputPlaceholder, runLabel } from '../lib/tool-presentation';
   import StandardToolForm from '../lib/StandardToolForm.svelte';
   import VideoAssist from '../lib/VideoAssist.svelte';
@@ -22,6 +22,14 @@
   import { useBox } from '../box.svelte';
 
   const box = useBox();
+
+  /** Box tools that Arcade Control took over: they open Control when it is installed, else offer to install it. */
+  const CONTROL_TOOLS = ['arcade.system.process', 'arcade.system.system-info', 'arcade.files.sizes'];
+  let controlOffer = $state('');
+  async function installControl() {
+    controlOffer = 'Asking Arcade Tools…';
+    try { await getConnectedApp('arcade.control'); controlOffer = 'Arcade Tools is installing Arcade Control.'; } catch (reason) { controlOffer = `Couldn't ask Arcade Tools to install it. ${reason instanceof Error ? reason.message : String(reason)}`; }
+  }
 
   /** One status line for a screen tool: checking, ready, or not available with what to do about it. */
   const screenState = $derived.by(() => {
@@ -245,6 +253,8 @@
     </div>
 
     {#if box.running && box.peerRequestId && (box.overlaps.lensCapture || box.overlaps.clipboardPick)}<div class="active-job-card" role="status"><span>Waiting for your selection…</span><button class="quiet-button" onclick={() => void cancelResultLinkAction(box.peerRequestId)}>Cancel action</button></div>{/if}
+
+    {#if CONTROL_TOOLS.includes(box.selectedTool?.id ?? '') && !box.overlaps.control}<div class="active-job-card" role="note"><span>{controlOffer || 'Arcade Control does this with more detail and opens it from here.'}</span>{#if !controlOffer}<button class="quiet-button" onclick={() => void installControl()}>Install Arcade Control</button>{/if}</div>{/if}
 
     {#if box.runError}
       <div class="notice-card error-notice" role="alert">

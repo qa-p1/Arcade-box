@@ -163,6 +163,21 @@ pub(crate) fn start_job(
     jobs: tauri::State<'_, JobManager>,
 ) -> Result<JobSnapshot, String> {
     validate_frontend_request(&request, &runtime)?;
+    // Process Finder, System Information and Folder Size Analyzer open Arcade Control when it is installed.
+    if let Some(open) = arcade_core::control::open_request(&runtime, &request) {
+        let (snapshot, handle) = jobs
+            .begin_external(&request.tool_id, "Opening Arcade Control")
+            .map_err(|error| error.to_string())?;
+        let worker = Arc::clone(&runtime);
+        let tool_id = request.tool_id;
+        std::thread::spawn(move || {
+            let cancelled = std::sync::atomic::AtomicBool::new(false);
+            let _ = handle.finish(arcade_core::control::open(
+                &worker, &tool_id, open, &cancelled,
+            ));
+        });
+        return Ok(snapshot);
+    }
     jobs.submit(request).map_err(|error| error.to_string())
 }
 

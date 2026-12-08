@@ -7,6 +7,7 @@ use pipeline::{humanize_id, pipeline_manifest, validate_pipeline_id};
 pub mod artifacts;
 pub mod barcode;
 mod catalog;
+pub mod control;
 pub mod converter_tools;
 pub mod developer_tools;
 pub mod dirs;
@@ -396,7 +397,11 @@ impl Arcade {
         } else if manifest.id.starts_with("arcade.web.") {
             web::execute_with_progress(&manifest, &request, self, cancelled, progress)
         } else if manifest.id.starts_with("arcade.system.") {
-            system_tools::execute(&manifest, &request, cancelled)
+            // Process Finder and System Information come from Arcade Control when it is installed.
+            match control::headless(self, &request, cancelled) {
+                Some(result) => Ok(result),
+                None => system_tools::execute(&manifest, &request, cancelled),
+            }
         } else if manifest.id.starts_with("arcade.files.") {
             file_tools::execute(&manifest, &request, self, cancelled)
         } else if manifest.id.starts_with("arcade.security.") {
