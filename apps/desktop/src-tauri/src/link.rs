@@ -774,7 +774,10 @@ pub fn get_connected_app(
     app: AppHandle,
     runtime: tauri::State<'_, Arc<Arcade>>,
 ) -> Result<(), String> {
-    if !arcade_link::ids::APPS.contains(&id.as_str()) && id != arcade_link::ids::TOOLS {
+    if !arcade_link::ids::APPS.contains(&id.as_str())
+        && id != arcade_link::ids::TOOLS
+        && id != arcade_core::control::CONTROL
+    {
         return Err("Unknown Arcade app".into());
     }
     if consumer::peer_action(&runtime, arcade_link::ids::TOOLS, "tools.install").is_some() {
@@ -902,6 +905,8 @@ pub struct OverlapState {
     lens_capture: bool,
     lens_actions: bool,
     clipboard_pick: bool,
+    /// Arcade Control is installed: Process Finder, System Information and Folder Size Analyzer open it.
+    control: bool,
 }
 
 #[tauri::command(async)]
@@ -919,6 +924,12 @@ pub fn overlap_state(runtime: tauri::State<'_, Arc<Arcade>>) -> OverlapState {
             &runtime,
             arcade_link::ids::CLIPBOARD,
             "clipboard.pick",
+        )
+        .is_some(),
+        control: consumer::peer_action(
+            &runtime,
+            arcade_core::control::CONTROL,
+            "control.processes",
         )
         .is_some(),
     }

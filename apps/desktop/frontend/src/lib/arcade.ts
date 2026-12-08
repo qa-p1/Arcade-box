@@ -659,9 +659,9 @@ export async function setIslandInputRegion(x: number, y: number, width: number, 
   if (isDesktopRuntime()) await invoke<void>('set_island_input_region', { x, y, width, height });
 }
 
-export interface OverlapState { lensCapture: boolean; lensActions: boolean; clipboardPick: boolean }
+export interface OverlapState { lensCapture: boolean; lensActions: boolean; clipboardPick: boolean; control: boolean }
 export async function overlapState(): Promise<OverlapState> {
-  if (!isDesktopRuntime()) return { lensCapture: false, lensActions: false, clipboardPick: false };
+  if (!isDesktopRuntime()) return { lensCapture: false, lensActions: false, clipboardPick: false, control: false };
   return invoke<OverlapState>('overlap_state');
 }
 export async function shortcutOwner(accelerator: string): Promise<string | null> {

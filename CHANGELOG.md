@@ -4,6 +4,14 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Changed
+
+- **Process Finder, System Information and Folder Size Analyzer hand off to Arcade Control.** When Control is
+  installed, running one from Box opens it in Control: the processes popup with your search, the System page, or
+  Storage at the folder. Flows that use Process Finder or System Information get the same JSON from Control's
+  `control.process-list` and `control.sysinfo`. Without Control, Box's own tools still run, and the tool offers
+  "Install Arcade Control" through Arcade Tools. Duplicate File Finder stays in Box.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added
