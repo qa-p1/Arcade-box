@@ -57,6 +57,7 @@
   let clipboard = $state<ClipboardHistoryStatus | null>(null);
   let exclusions = $state('');
   let confirmingClear = $state(false);
+  let learningCleared = $state(false);
   let copied = $state(false);
   let busy = $state('');
   let error = $state('');
@@ -195,6 +196,10 @@
   <div class="list">
     <div class="row">
       <span class="row-main"><span class="row-title">Tools run on this device</span><span class="row-sub">Files, text and results stay here unless a tool says it goes online.</span></span>
+    </div>
+    <div class="row">
+      <span class="row-main"><span class="row-title">Search learns what you use</span><span class="row-sub">{learningCleared ? 'Forgotten. Search is back to its own order.' : 'Tools you open and run come first among equal matches, and under Frequently used. Kept only on this device.'}</span></span>
+      <button type="button" class="btn sm" disabled={busy === 'learning' || learningCleared} onclick={() => void act('learning', async () => { await box.forgetSearchLearning(); learningCleared = true; }, "Couldn't clear what search learned.")}>Forget</button>
     </div>
     <div class="row stacked">
       <span class="row-main"><span class="row-title">Tools that go online</span><span class="row-sub">These reach a website or an online service to do their job.</span></span>

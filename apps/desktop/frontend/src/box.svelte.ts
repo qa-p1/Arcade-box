@@ -6,6 +6,7 @@ import { onMount, tick } from 'svelte';
 import { cancelResultLinkAction, overlapState, pickPeerClipboard, watchLinkChanged, type OverlapState } from './lib/arcade';
 import type { IconName } from './lib/icon-names';
 import type { DroppedItems } from './lib/arcade';
+import { clearSearchLearning, frequentTools, recordToolPick } from './lib/arcade';
 import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
@@ -101,6 +102,8 @@ export function createBox() {
   let contextSuggestions = $state<ContextSuggestion[]>([]);
   let history = $state<HistoryEntry[]>([]);
   let favorites = $state<string[]>([]);
+  // Most frecent first (search learns from your picks and runs); the empty Island lists them under Frequently used.
+  let frequentToolIds = $state<string[]>([]);
   let providers = $state<ProviderInfo[]>([]);
   // Tesseract is never shipped: Engines offers a download when it's missing.
   let tesseractOffer = $state<number | null>(null);
@@ -267,8 +270,9 @@ export function createBox() {
       rows.push({ toolId, reason: 'Favorite', group: 'favorite' });
       shown.add(toolId);
     }
-    for (const toolId of recentToolIds.filter((id) => runnable(id) && !shown.has(id)).slice(0, 4)) {
-      rows.push({ toolId, reason: 'Used recently', group: 'recent' });
+    // Frequently used: often and lately (frecency), then anything else used recently.
+    for (const toolId of [...new Set([...frequentToolIds, ...recentToolIds])].filter((id) => runnable(id) && !shown.has(id)).slice(0, 4)) {
+      rows.push({ toolId, reason: 'Used often', group: 'recent' });
       shown.add(toolId);
     }
     return rows;
@@ -408,10 +412,12 @@ export function createBox() {
     if (!islandShell) return;
     islandShell.getAnimations().forEach((animation) => animation.cancel());
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Shared motion spec v2: 160 ms from 0.97 and transparent, on the overlay curve. Purely visual: the window is
+    // already shown and focused, so keys typed during it land in the search.
     islandShell.animate([
-      { opacity: 0, transform: 'translateY(-12px) scale(.97)' },
+      { opacity: 0, transform: 'scale(.97)' },
       { opacity: 1, transform: 'none' },
-    ], { duration: 210, easing: 'cubic-bezier(.16,1,.3,1)' });
+    ], { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
   }
 
   /** A hidden Island comes back as a fresh search (BR-12); a job started from the old tool keeps running and stays
@@ -543,7 +549,7 @@ export function createBox() {
   async function loadInitialData(): Promise<void> {
     loadingCatalog = true;
     try {
-      const [catalog, historyList, favoriteList, jobs, onboarding, shortcut, theme] = await Promise.all([
+      const [catalog, historyList, favoriteList, jobs, onboarding, shortcut, theme, frequent] = await Promise.all([
         listTools(),
         getHistory().catch(() => []),
         listFavorites().catch(() => []),
@@ -551,10 +557,12 @@ export function createBox() {
         getPreference('onboarding_complete').catch(() => null),
         shortcutStatus().catch(() => null),
         getPreference('theme').catch(() => null),
+        frequentTools().catch(() => []),
       ]);
       tools = catalog;
       history = historyList;
       favorites = favoriteList;
+      frequentToolIds = frequent;
       mergeBackgroundJobs(jobs);
       onboardingComplete = onboarding === 'true';
       shortcutInfo = shortcut;
@@ -612,12 +620,14 @@ export function createBox() {
 
   /** Reloads what the other window may have changed since this one last looked. */
   async function refreshSharedState(): Promise<void> {
-    const [favoriteList, historyList, jobs] = await Promise.all([
+    const [favoriteList, historyList, jobs, frequent] = await Promise.all([
       listFavorites().catch(() => null),
       getHistory().catch(() => null),
       listJobs().catch(() => null),
+      frequentTools().catch(() => null),
     ]);
     if (favoriteList) favorites = favoriteList;
+    if (frequent) frequentToolIds = frequent;
     if (historyList) history = historyList;
     if (jobs) mergeBackgroundJobs(jobs);
   }
@@ -789,7 +799,16 @@ export function createBox() {
   function openRunnableResult(index = selectedIndex): void {
     const tool = runnableSearchResults[index];
     if (!tool) return;
+    // Search learns this pick for these words; it never waits on it or fails because of it.
+    const words = query.trim();
+    if (words) void recordToolPick(words, tool.id).catch(() => {});
     openTool(tool);
+  }
+
+  /** Settings › Privacy: forget what search learned. Favorites, history and aliases stay. */
+  async function forgetSearchLearning(): Promise<void> {
+    await clearSearchLearning();
+    frequentToolIds = [];
   }
 
   function backFromTool(): void {
@@ -2219,6 +2238,8 @@ export function createBox() {
     get plannedTools() { return plannedTools; },
     get resultAnnouncement() { return resultAnnouncement; },
     get recentToolIds() { return recentToolIds; },
+    get frequentToolIds() { return frequentToolIds; },
+    forgetSearchLearning,
     get activeJob() { return activeJob; },
     get isCompact() { return isCompact; },
     get mediaProbe() { return mediaProbe; },

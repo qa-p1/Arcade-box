@@ -38,6 +38,30 @@ pub struct Storage {
 pub struct RankingSignals {
     pub favorites: HashSet<String>,
     pub uses: HashMap<String, u64>,
+    /// How often and how lately each tool was run or picked from search ([`frecency`]): higher is more.
+    pub frecency: HashMap<String, f64>,
+    /// What was picked for what you typed: (normalized query, tool id, times).
+    pub picks: Vec<(String, String, u64)>,
+}
+
+/// How many remembered (query, tool) picks are kept; the least recent go first.
+const PICKS_KEPT: i64 = 500;
+
+/// Frecency (Firefox's idea, as Raycast ranks): how often, weighted by how lately. A tool used ten times this week
+/// outranks one used thirty times last spring.
+pub fn frecency(times: u64, days_since: f64) -> f64 {
+    let recency = if days_since <= 4.0 {
+        1.0
+    } else if days_since <= 14.0 {
+        0.7
+    } else if days_since <= 31.0 {
+        0.5
+    } else if days_since <= 90.0 {
+        0.3
+    } else {
+        0.1
+    };
+    times.min(100) as f64 * recency
 }
 
 const MIGRATIONS: &[&str] = &[
@@ -118,7 +142,80 @@ impl Storage {
             let (id, count) = pair?;
             signals.uses.insert(id, count.max(0) as u64);
         }
+        drop(usage);
+        drop(favorites);
+        signals.frecency = Self::frecency_map(&connection)?;
+        let mut picks = connection.prepare("SELECT query, tool_id, count FROM picks")?;
+        for row in picks.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })? {
+            let (query, tool_id, count) = row?;
+            signals.picks.push((query, tool_id, count.max(0) as u64));
+        }
         Ok(signals)
+    }
+
+    /// Runs and search picks per tool, as [`frecency`].
+    fn frecency_map(connection: &Connection) -> Result<HashMap<String, f64>, rusqlite::Error> {
+        let mut statement = connection.prepare(
+            "SELECT tool_id, SUM(n), MIN(age) FROM ( \
+               SELECT tool_id, uses AS n, julianday('now') - julianday(last_used) AS age FROM usage \
+               UNION ALL \
+               SELECT tool_id, count AS n, julianday('now') - julianday(last_used) AS age FROM picks \
+             ) GROUP BY tool_id",
+        )?;
+        let rows = statement.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<f64>>(2)?,
+            ))
+        })?;
+        let mut map = HashMap::new();
+        for row in rows {
+            let (tool_id, times, age) = row?;
+            let score = frecency(times.max(0) as u64, age.unwrap_or(f64::MAX).max(0.0));
+            if score > 0.0 {
+                map.insert(tool_id, score);
+            }
+        }
+        Ok(map)
+    }
+
+    /// Tools you use most, most frecent first (the empty Island's "Frequently used").
+    pub fn frequent_tools(&self, limit: usize) -> Result<Vec<String>, rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        let mut scored: Vec<_> = Self::frecency_map(&connection)?.into_iter().collect();
+        scored.sort_by(|(a_id, a), (b_id, b)| b.total_cmp(a).then_with(|| a_id.cmp(b_id)));
+        Ok(scored.into_iter().take(limit).map(|(id, _)| id).collect())
+    }
+
+    /// Remembers that `tool_id` was opened for the (already normalized) search `query`.
+    pub fn record_pick(&self, query: &str, tool_id: &str) -> Result<(), rusqlite::Error> {
+        if query.is_empty() || tool_id.starts_with("arcade.security.") {
+            return Ok(());
+        }
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        connection.execute(
+            "INSERT INTO picks (query, tool_id, count, last_used) VALUES (?1, ?2, 1, CURRENT_TIMESTAMP) \
+             ON CONFLICT(query, tool_id) DO UPDATE SET count = count + 1, last_used = CURRENT_TIMESTAMP",
+            params![query, tool_id],
+        )?;
+        connection.execute(
+            "DELETE FROM picks WHERE rowid NOT IN (SELECT rowid FROM picks ORDER BY last_used DESC, rowid DESC LIMIT ?1)",
+            [PICKS_KEPT],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets what search learned: picks and run counts. Favorites, history and aliases stay.
+    pub fn clear_learning(&self) -> Result<(), rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        connection.execute_batch("DELETE FROM picks; DELETE FROM usage;")
     }
 
     pub fn set_favorite(&self, tool_id: &str, favorite: bool) -> Result<(), rusqlite::Error> {
@@ -455,6 +552,91 @@ fn job_from_row(row: &rusqlite::Row<'_>) -> Result<StoredJob, rusqlite::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn backdate(db: &Storage, table: &str, tool_id: &str, days: u32) {
+        let connection = db.connection.lock().unwrap();
+        connection
+            .execute(
+                &format!(
+                    "UPDATE {table} SET last_used = datetime('now', '-{days} days') WHERE tool_id = ?1"
+                ),
+                [tool_id],
+            )
+            .unwrap();
+    }
+
+    fn ran(db: &Storage, tool_id: &str, times: usize) {
+        for _ in 0..times {
+            let result = ToolResult {
+                tool_id: tool_id.into(),
+                status: ResultStatus::Success,
+                outputs: vec![],
+                message: None,
+                warnings: vec![],
+                metadata: Default::default(),
+            };
+            db.record_usage(tool_id, &result).unwrap();
+        }
+    }
+
+    #[test]
+    fn frecency_weighs_recent_use_over_old_use() {
+        assert!(frecency(10, 1.0) > frecency(30, 200.0));
+        assert!(frecency(3, 2.0) > frecency(3, 20.0));
+        assert_eq!(frecency(0, 0.0), 0.0);
+        // A runaway counter can't drown everything else.
+        assert_eq!(frecency(10_000, 0.0), frecency(100, 0.0));
+    }
+
+    #[test]
+    fn frequent_tools_rank_recent_runs_and_picks_first() {
+        let db = Storage::in_memory().unwrap();
+        ran(&db, "arcade.old", 30);
+        backdate(&db, "usage", "arcade.old", 200);
+        ran(&db, "arcade.new", 5);
+        db.record_pick("co", "arcade.picked").unwrap();
+        assert_eq!(
+            db.frequent_tools(10).unwrap(),
+            ["arcade.new", "arcade.old", "arcade.picked"]
+        );
+        // Picks and runs of the same tool add up.
+        for _ in 0..10 {
+            db.record_pick("col", "arcade.picked").unwrap();
+        }
+        assert_eq!(db.frequent_tools(1).unwrap(), ["arcade.picked"]);
+        let signals = db.ranking_signals().unwrap();
+        assert_eq!(signals.picks.len(), 2);
+        assert!(signals.frecency["arcade.picked"] > signals.frecency["arcade.new"]);
+    }
+
+    #[test]
+    fn picks_skip_sensitive_tools_and_empty_queries_and_stay_bounded() {
+        let db = Storage::in_memory().unwrap();
+        db.record_pick("", "arcade.text.case").unwrap();
+        db.record_pick("pass", "arcade.security.password").unwrap();
+        assert!(db.ranking_signals().unwrap().picks.is_empty());
+        for index in 0..(PICKS_KEPT + 20) {
+            db.record_pick(&format!("q{index}"), "arcade.text.case")
+                .unwrap();
+        }
+        let picks = db.ranking_signals().unwrap().picks;
+        assert_eq!(picks.len() as i64, PICKS_KEPT);
+        assert!(picks.iter().any(|(query, _, _)| query == "q519"));
+    }
+
+    #[test]
+    fn clearing_learning_keeps_favorites_and_history() {
+        let db = Storage::in_memory().unwrap();
+        db.set_favorite("arcade.text.case", true).unwrap();
+        ran(&db, "arcade.text.case", 2);
+        db.record_pick("case", "arcade.text.case").unwrap();
+        db.clear_learning().unwrap();
+        let signals = db.ranking_signals().unwrap();
+        assert!(signals.picks.is_empty() && signals.uses.is_empty() && signals.frecency.is_empty());
+        assert!(signals.favorites.contains("arcade.text.case"));
+        assert_eq!(db.history_count().unwrap(), 2);
+        assert!(db.frequent_tools(5).unwrap().is_empty());
+    }
     #[test]
     fn migration_and_favorites_survive_queries() {
         let db = Storage::in_memory().unwrap();

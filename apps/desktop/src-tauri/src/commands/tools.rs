@@ -28,6 +28,33 @@ pub(crate) fn search_tools(
         .collect()
 }
 
+/// You opened a tool from the search results: remember it for these words (search learns your picks).
+#[tauri::command(async)]
+pub(crate) fn record_tool_pick(
+    query: String,
+    tool_id: String,
+    runtime: tauri::State<'_, Arc<Arcade>>,
+) -> Result<(), String> {
+    runtime
+        .record_pick(&query, &tool_id)
+        .map_err(|error| error.to_string())
+}
+
+/// The tools you use most, most frecent first (the empty Island's "Frequently used").
+#[tauri::command(async)]
+pub(crate) fn frequent_tools(runtime: tauri::State<'_, Arc<Arcade>>) -> Vec<String> {
+    runtime.frequent_tools(8)
+}
+
+/// Forget what search learned from your picks and runs. Favorites, history and aliases stay.
+#[tauri::command(async)]
+pub(crate) fn clear_search_learning(runtime: tauri::State<'_, Arc<Arcade>>) -> Result<(), String> {
+    runtime
+        .storage()
+        .clear_learning()
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command(async)]
 pub(crate) fn get_history(
     runtime: tauri::State<'_, Arc<Arcade>>,

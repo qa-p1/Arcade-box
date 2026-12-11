@@ -51,6 +51,8 @@
 
   --ease-out: var(--ease);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
+  /* Arcade motion spec v2: overlays and popups enter on this curve. */
+  --ease-overlay: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: var(--font-mono);
 }
 
@@ -104,9 +106,12 @@ button { color: inherit; }
   border: 1px solid var(--line); border-radius: var(--radius-lg); color: var(--ink); background: var(--panel);
   box-shadow: var(--shadow-pop);
   transform-origin: 50% 0;
-  transition: height 240ms var(--ease-out), opacity 130ms var(--ease-in), transform 140ms var(--ease-in);
+  /* Shared motion spec v2: moving between search and a tool resizes in 160 ms; leaving is a 100 ms fade. */
+  transition: height 160ms var(--ease-overlay), opacity 100ms ease-out;
 }
-.island-shell.dismissing { opacity: 0; transform: translateY(-8px) scale(.98); pointer-events: none; }
+/* Typing filters the results instantly: the card snaps to its new height, nothing slides. */
+.island-shell.typing { transition: opacity 100ms ease-out; }
+.island-shell.dismissing { opacity: 0; pointer-events: none; }
 .island-content { min-width: 0; max-height: calc(var(--island-canvas, 100dvh) - 40px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; contain: layout style; }
 .island-shell.compact .island-content { overflow: hidden; }
 
@@ -125,7 +130,7 @@ button { color: inherit; }
 .link-pending { display: flex; align-items: center; gap: 8px; margin: 10px 12px 0 18px; padding: 6px 6px 6px 12px; border-radius: 8px; color: var(--ink-2); background: var(--surface-2); font-size: var(--fs-body); }
 .link-pending span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.search-panel, .context-panel { max-height: min(calc(var(--island-canvas, 100dvh) * .56), 452px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; border-top: 1px solid var(--line); animation: fade-in 140ms ease-out both; }
+.search-panel, .context-panel { max-height: min(calc(var(--island-canvas, 100dvh) * .56), 452px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; border-top: 1px solid var(--line); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .search-result, .context-suggestion { display: flex; align-items: center; width: 100%; min-height: 50px; gap: 12px; padding: 8px 44px 8px 10px; border: 0; border-radius: 12px; color: inherit; text-align: left; background: transparent; cursor: pointer; transition: background-color 80ms ease; }
 .context-suggestion { padding-right: 10px; }
@@ -203,8 +208,10 @@ button { color: inherit; }
 /* B-4: a result from an older input is dimmed until the next run. */
 .result-panel.result-stale > :not(.result-stale-note) { opacity: .45; }
 .result-stale-note { margin: 0 0 8px; color: var(--ink-3); font-size: var(--fs-small); }
-.result-panel { margin: 12px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); animation: result-in 200ms var(--ease-out) both; }
-@keyframes result-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.result-panel { margin: 12px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); animation: result-in 120ms ease-out both; }
+/* A result that updates as you type (quick tools) just changes; only a run's result fades in. */
+.page-live .result-panel { animation: none; }
+@keyframes result-in { from { opacity: 0; } to { opacity: 1; } }
 .result-failed { border-color: color-mix(in srgb, var(--red) 22%, transparent); }
 .result-failed .result-check { color: var(--danger-ink); background: var(--red-wash); }
 .result-failed .result-label strong { color: var(--danger-ink); }

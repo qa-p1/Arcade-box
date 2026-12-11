@@ -137,6 +137,24 @@ const scenarios = {
     await page.waitForSelector('.tool-view');
     assert(await commands(page, 'run_context_action') === 0, 'a favorite ran instead of opening');
   },
+  async 'opening a result teaches search the pick and marks the matched letters'(page) {
+    await page.keyboard.type('convert');
+    await page.waitForSelector('.search-panel .overlay-row');
+    await sleep(150);
+    const marked = await page.locator('.search-panel .overlay-row mark.hit').allInnerTexts();
+    assert(marked.length > 0 && marked.every((text) => text.toLowerCase() === 'convert'), `the rows mark ${JSON.stringify(marked)}`);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.tool-view');
+    const picks = await page.evaluate(() => window.__arcadeFixture.commands.filter((c) => c.command === 'record_tool_pick').map((c) => c.args));
+    assert(picks.length === 1 && picks[0].query === 'convert' && typeof picks[0].toolId === 'string', `picks recorded: ${JSON.stringify(picks)}`);
+  },
+  async 'result rows keep one height whatever the description'(page) {
+    await page.keyboard.type('pdf');
+    await page.waitForSelector('.search-panel .overlay-row');
+    await sleep(150);
+    const heights = await page.locator('.search-panel .overlay-row').evaluateAll((rows) => [...new Set(rows.map((row) => Math.round(row.getBoundingClientRect().height)))]);
+    assert(heights.length === 1, `result rows have heights ${heights.join(', ')}`);
+  },
   async 'a re-show opens a fresh search with focus'(page) {
     await openTool(page);
     await page.evaluate(async () => {

@@ -601,7 +601,8 @@ pub(crate) fn request_hide_island(
         };
         let _ = island.emit("arcade://island-hiding", ());
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(140)).await;
+            // The card's exit fade (motion spec v2: 100 ms) plays before the window goes.
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             let finish = island.clone();
             let _ = island.run_on_main_thread(move || {
                 let mut state = ISLAND_VISIBILITY
