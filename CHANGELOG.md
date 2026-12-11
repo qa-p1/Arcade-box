@@ -2,7 +2,7 @@
 
 All notable changes to Arcade Box. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.1] - 2026-12-11
 
 ### Changed
 
@@ -11,6 +11,21 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   Storage at the folder. Flows that use Process Finder or System Information get the same JSON from Control's
   `control.process-list` and `control.sysinfo`. Without Control, Box's own tools still run, and the tool offers
   "Install Arcade Control" through Arcade Tools. Duplicate File Finder stays in Box.
+
+### Fixed
+
+- **File-producing CLI tools no longer crash with a stack overflow on Windows.** Replaced five 1 MiB stack-allocated
+  byte arrays in file-grant, artifact, image, PDF, and web hashing paths with heap buffers so tools such as QR/barcode
+  generation, PDF conversion, and speech run within Windows' 1 MiB default thread stack.
+- **Per-user browsers on Windows are now detected** by checking `%LOCALAPPDATA%` and `%LOCALAPPDATA%\Programs` in
+  addition to Program Files.
+- **Windows installer now creates an `arcade-box.cmd` CLI shim** under `%LOCALAPPDATA%\Arcade\bin` and cleans it up on
+  uninstall.
+- **Opening the Dashboard hides the Island** so the always-on-top Island no longer covers the Dashboard title bar.
+- **Windows title bars follow the selected Light or Dark theme** on Dashboard open and when switching themes in
+  Settings.
+- **CLI `--file` now reads UTF-8 text for text-only tools**, desktop-only `arcade.system.*` tools return a clear error
+  when invoked from the terminal, and UTF-8 BOMs in JSON input files and stdin are stripped.
 
 ## [1.2.0] - 2026-12-02
 
