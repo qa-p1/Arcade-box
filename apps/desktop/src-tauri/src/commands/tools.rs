@@ -102,6 +102,7 @@ pub(crate) fn get_preference(
 pub(crate) fn set_preference(
     key: String,
     value: String,
+    app: tauri::AppHandle,
     runtime: tauri::State<'_, Arc<Arcade>>,
 ) -> Result<(), String> {
     let valid = match key.as_str() {
@@ -117,7 +118,18 @@ pub(crate) fn set_preference(
     runtime
         .storage()
         .set_setting(&key, &value)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    if key == "theme" {
+        let native_theme = match value.as_str() {
+            "light" => Some(tauri::Theme::Light),
+            "dark" => Some(tauri::Theme::Dark),
+            _ => None,
+        };
+        for window in app.webview_windows().values() {
+            let _ = window.set_theme(native_theme);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn validate_frontend_request(

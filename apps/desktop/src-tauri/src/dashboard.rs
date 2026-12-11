@@ -35,6 +35,12 @@ pub(crate) fn open(app: &tauri::AppHandle, page: Option<&str>) {
     let handle = app.clone();
     log_line!("Arcade Box dashboard: open requested");
     crate::later_on_main_thread(app, move || {
+        // Hide the always-on-top Island so it doesn't cover the Dashboard title bar.
+        if let Some(island) = handle.get_webview_window("island") {
+            if island.is_visible().unwrap_or(false) {
+                crate::island::request_hide_island(&island, crate::island::ISLAND_IDLE_RELEASE);
+            }
+        }
         let Some(window) = window(&handle) else {
             return;
         };
@@ -87,6 +93,16 @@ fn window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
             return None;
         }
     };
+    if let Some(runtime) = app.try_state::<std::sync::Arc<arcade_core::Arcade>>() {
+        if let Ok(Some(theme)) = runtime.storage().setting("theme") {
+            let native_theme = match theme.as_str() {
+                "light" => Some(tauri::Theme::Light),
+                "dark" => Some(tauri::Theme::Dark),
+                _ => None,
+            };
+            let _ = window.set_theme(native_theme);
+        }
+    }
     #[cfg(target_os = "linux")]
     if let Err(error) = crate::release_webview_ipc_on_destroy(&window) {
         eprintln!("Could not attach dashboard WebView cleanup: {error}");
