@@ -1820,7 +1820,7 @@ fn link_or_copy(source: &Path, destination: &Path, cancelled: &AtomicBool) -> Re
     }
     let mut input = File::open(source).map_err(|error| error.to_string())?;
     let mut output = File::create_new(destination).map_err(|error| error.to_string())?;
-    let mut buffer = [0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; 1024 * 1024];
     loop {
         if cancelled.load(Ordering::Relaxed) {
             return Err("Image job cancelled".into());

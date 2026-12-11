@@ -356,7 +356,7 @@ fn sha256_file(path: &Path, cancelled: &AtomicBool) -> Result<String, String> {
     let mut file =
         fs::File::open(path).map_err(|error| format!("Could not verify download: {error}"))?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; 1024 * 1024];
     loop {
         check_cancelled(cancelled)?;
         let count = file

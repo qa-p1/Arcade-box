@@ -2126,7 +2126,7 @@ fn link_or_copy_pdf(
         .create_new(true)
         .open(destination)
         .map_err(|error| error.to_string())?;
-    let mut buffer = [0u8; 1024 * 1024];
+    let mut buffer = vec![0u8; 1024 * 1024];
     loop {
         if cancelled.load(Ordering::Relaxed) {
             return Err("PDF job cancelled".into());

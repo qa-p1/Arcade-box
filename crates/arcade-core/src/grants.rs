@@ -472,7 +472,7 @@ impl FileGrants {
         };
 
         let copied = (|| -> std::io::Result<()> {
-            let mut buffer = [0u8; 1024 * 1024];
+            let mut buffer = vec![0u8; 1024 * 1024];
             loop {
                 if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
                     return Err(std::io::Error::new(

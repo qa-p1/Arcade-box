@@ -174,7 +174,7 @@ pub fn publish_without_overwrite(
                     Err(error) => return Err(error),
                 };
                 let copied = (|| -> io::Result<()> {
-                    let mut buffer = [0u8; 1024 * 1024];
+                    let mut buffer = vec![0u8; 1024 * 1024];
                     loop {
                         if cancelled.load(Ordering::Relaxed) {
                             return Err(io::Error::new(
