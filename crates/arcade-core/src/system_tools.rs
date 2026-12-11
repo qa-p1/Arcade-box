@@ -28,10 +28,10 @@ pub fn execute(
         "arcade.system.system-info" => system_information(),
         "arcade.system.process" => inspect_processes(optional_text_input(request)?),
         _ => {
-            return Err(format!(
-                "no system inspector registered for {}",
-                manifest.id
-            ));
+            return Err(
+                "This tool controls the desktop, so it runs in the Arcade Box desktop app, not in the terminal"
+                    .into(),
+            );
         }
     }?;
     if cancelled.load(Ordering::Relaxed) {

@@ -20,6 +20,13 @@
 !macro NSIS_HOOK_POSTINSTALL
   ; Writes the shared receipt, Start menu/optional shortcuts, CLI shim and PATH.
   !insertmacro ArcadeInstall
+  ; Also expose the standalone `arcade-box` CLI alongside `arcade-desktop`.
+  ${If} ${FileExists} "$INSTDIR\arcade-box.exe"
+    CreateDirectory "$LOCALAPPDATA\Arcade\bin"
+    FileOpen $0 "$LOCALAPPDATA\Arcade\bin\arcade-box.cmd" w
+    FileWrite $0 '@echo off$\r$\n"$INSTDIR\arcade-box.exe" %*$\r$\n'
+    FileClose $0
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
@@ -27,6 +34,7 @@
   ${If} $UpdateMode == 1
     StrCpy $ArcadeExitCode 0
   ${Else}
+    Delete "$LOCALAPPDATA\Arcade\bin\arcade-box.cmd"
     !insertmacro ArcadeUninstall
   ${EndIf}
 !macroend

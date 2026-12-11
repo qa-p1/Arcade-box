@@ -224,7 +224,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let mut request = String::new();
             io::stdin().read_to_string(&mut request)?;
-            let request: arcade_link::InvokeRequest = serde_json::from_str(&request)?;
+            let request: arcade_link::InvokeRequest =
+                serde_json::from_str(request.trim_start_matches('\u{feff}'))?;
             let result =
                 arcade_core::link::run_blocking(&runtime, &request, &AtomicBool::new(false))
                     .map_err(|error| error.to_string())?;
@@ -280,12 +281,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             // Text goes in under the first text-like type the tool declares,
             // so URL and structured-input tools accept typed input too.
-            let text_mime = runtime
+            let tool_manifest = runtime
                 .list_tools()
                 .into_iter()
-                .find(|tool| tool.id == tool_id)
+                .find(|tool| tool.id == tool_id);
+            let text_mime = tool_manifest
+                .as_ref()
                 .and_then(|tool| {
-                    tool.inputs.into_iter().find(|mime| {
+                    tool.inputs.iter().find(|mime| {
                         ["text/", "network/", "structured/", "rows/"]
                             .iter()
                             .any(|prefix| mime.starts_with(prefix))
@@ -293,27 +296,54 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .map(|mime| mime.trim_end_matches("[]").to_owned())
                 .unwrap_or_else(|| "text/plain".into());
+            let accepts_files = tool_manifest.as_ref().is_none_or(|tool| {
+                tool.inputs.iter().any(|mime| {
+                    [
+                        "file/",
+                        "image/",
+                        "audio/",
+                        "video/",
+                        "application/",
+                        "folder/",
+                    ]
+                    .iter()
+                    .any(|prefix| mime.starts_with(prefix))
+                })
+            });
             let inputs = match (input, file.is_empty()) {
                 (Some(input), true) => vec![ToolValue::text(input_text(input)?, text_mime)],
                 (None, false) => {
-                    file.iter()
-                        .map(|path| {
-                            if path.is_dir() {
-                                runtime.grants().grant_input_directory(path).map(|folder| {
-                                    ToolValue {
-                                        kind: arcade_contract::ValueKind::Artifact,
-                                        value: folder.token,
-                                        mime: "folder/reference".into(),
-                                    }
-                                })
-                            } else {
-                                runtime
-                                    .grants()
-                                    .grant(path)
-                                    .map(|grant| grant.as_tool_value())
-                            }
-                        })
-                        .collect::<Result<Vec<_>, _>>()?
+                    if !accepts_files && file.len() == 1 && !file[0].is_dir() {
+                        let bytes = fs::read(&file[0])?;
+                        if bytes.len() > 16 * 1024 * 1024 {
+                            return Err("Text input file exceeds the 16 MiB limit".into());
+                        }
+                        let text = String::from_utf8(bytes)
+                            .map_err(|_| "This tool expects UTF-8 text input")?;
+                        vec![ToolValue::text(
+                            text.trim_start_matches('\u{feff}').to_owned(),
+                            text_mime,
+                        )]
+                    } else {
+                        file.iter()
+                            .map(|path| {
+                                if path.is_dir() {
+                                    runtime.grants().grant_input_directory(path).map(|folder| {
+                                        ToolValue {
+                                            kind: arcade_contract::ValueKind::Artifact,
+                                            value: folder.token,
+                                            mime: "folder/reference".into(),
+                                        }
+                                    })
+                                } else {
+                                    runtime
+                                        .grants()
+                                        .grant(path)
+                                        .map(|grant| grant.as_tool_value())
+                                }
+                            })
+                            .collect::<Result<Vec<_>, _>>()?
+                    }
                 }
                 (Some(_), false) => {
                     return Err("provide either text input or --file, not both".into());
@@ -358,7 +388,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             PipelineCommand::Save { definition } => {
-                let pipeline: Pipeline = serde_json::from_slice(&fs::read(definition)?)?;
+                let raw = fs::read_to_string(definition)?;
+                let pipeline: Pipeline = serde_json::from_str(raw.trim_start_matches('\u{feff}'))?;
                 let saved = runtime.save_pipeline(pipeline)?;
                 writeln!(
                     io::stdout().lock(),
@@ -413,7 +444,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if confirm_effects {
                     runtime.set_pipeline_confirmation(|_, _| true);
                 }
-                let pipeline: Pipeline = serde_json::from_slice(&fs::read(definition)?)?;
+                let raw = fs::read_to_string(definition)?;
+                let pipeline: Pipeline = serde_json::from_str(raw.trim_start_matches('\u{feff}'))?;
                 let mut result = pipeline.run(
                     &runtime,
                     vec![ToolValue::text(input_text(input)?, "text/plain")],

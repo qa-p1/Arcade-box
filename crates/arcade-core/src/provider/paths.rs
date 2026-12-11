@@ -72,6 +72,14 @@ pub(super) fn candidates(
             }
             if let Some(local) = &roots.local_app_data {
                 dirs.push((local.join("Microsoft/WinGet/Links"), "winget"));
+                for name in [stem, application_folder(stem)] {
+                    let folder = local.join(name);
+                    dirs.push((folder.clone(), "user"));
+                    dirs.push((folder.join("bin"), "user"));
+                    let program = local.join("Programs").join(name);
+                    dirs.push((program.clone(), "user"));
+                    dirs.push((program.join("bin"), "user"));
+                }
             }
             if let Some(home) = &roots.home {
                 dirs.push((home.join("scoop/shims"), "scoop"));
@@ -165,6 +173,15 @@ mod tests {
             candidates(Platform::Windows, "tesseract", &roots)
                 .iter()
                 .any(|(p, _)| p == &PathBuf::from("C:/Program Files/Tesseract-OCR/tesseract.exe"))
+        );
+        assert!(
+            candidates(Platform::Windows, "brave", &roots)
+                .iter()
+                .any(|(p, _)| {
+                    p == &PathBuf::from(
+                        "C:/Users/A/AppData/Local/BraveSoftware/Brave-Browser/Application/brave.exe",
+                    )
+                })
         );
         assert!(
             candidates(Platform::Windows, "gs", &roots)
