@@ -211,6 +211,24 @@ export async function searchTools(query: string): Promise<ToolSummary[]> {
   return invoke<ToolSummary[]>('search_tools', { query });
 }
 
+/** You opened `toolId` from the search results for `query`; search ranks it higher for those words next time. */
+export async function recordToolPick(query: string, toolId: string): Promise<void> {
+  if (!isDesktopRuntime()) return;
+  await invoke<void>('record_tool_pick', { query, toolId });
+}
+
+/** The tools used most, most frecent (often and lately) first. */
+export async function frequentTools(): Promise<string[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<string[]>('frequent_tools');
+}
+
+/** Forget what search learned from picks and runs. Favorites, history and aliases stay. */
+export async function clearSearchLearning(): Promise<void> {
+  requireDesktopRuntime();
+  await invoke<void>('clear_search_learning');
+}
+
 export async function runContextAction(toolId: string): Promise<ToolResult> {
   requireDesktopRuntime();
   return invoke<ToolResult>('run_context_action', { toolId });

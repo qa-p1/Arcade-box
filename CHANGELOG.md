@@ -2,6 +2,31 @@
 
 All notable changes to Arcade Box. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-12
+
+### Added
+
+- **Search learns what you use.** Among tools that match your words equally well, the ones you open and run most often
+  and most lately come first, and a tool you picked for the same words before moves up (typing `col` remembers what you
+  opened after `color`). The order of kinds of match stays as it was: an exact name or alias, then whole words of the
+  name or keywords, then parts of words. A favorite or a frequent tool never jumps over an exact name. Only short
+  search words are remembered, on this device; Settings › Privacy › **Forget** clears it, keeping favorites and history.
+- **Frequently used** on the empty Island: the tools you use most and most lately, after your favorites, in place of
+  the plain recent list.
+- **The matched letters are marked** in search results, in the name and the description.
+- Screen tools and Clipboard History say which Arcade app does them better when it isn't installed, and offer to
+  install it through Arcade Tools (Lens for Screenshot, Screen QR, Screen OCR, Screen Color Picker, Pin and Screen
+  Ruler; Clipboard for Clipboard History), as Process Finder offers Control.
+
+### Changed
+
+- **Search results show two lines of description** instead of cutting it off at one. Every result row is the same
+  height, so the arrow keys move by an even step.
+- **Motion follows the Arcade motion spec.** The Island appears in 160 ms from 97% size and fades out in 100 ms (it
+  hid after 140 ms before); typing no longer slides the card or fades the result list in; quick tools' results update
+  without fading as you type; opening a tool fades in 120 ms. Reduced motion turns all of it off, the tool page's
+  fade included.
+
 ## [1.2.1] - 2026-12-11
 
 ### Changed

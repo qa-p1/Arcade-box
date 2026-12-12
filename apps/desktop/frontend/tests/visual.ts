@@ -122,7 +122,8 @@ mockIPC((command, args) => {
       return link ? [{ toolId: 'arcade.web.downloader', reason: 'Download this video or audio', input: link }, { toolId: 'arcade.barcode.qr-generate', reason: 'Make a QR code for this link' }] : [];
     }
     case 'list_favorites': return (new URLSearchParams(location.search).get('favorites') ?? '').split(',').filter(Boolean);
-    case 'get_history': case 'list_pipelines': case 'list_plugins': return [];
+    case 'get_history': case 'list_pipelines': case 'list_plugins': case 'frequent_tools': return [];
+    case 'record_tool_pick': case 'clear_search_learning': return;
     case 'list_activity': return [
       { id: 2, kind: 'move', source: '/home/you/Downloads/invoice Scan 3.pdf', destination: '/home/you/Documents/Invoices/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: false },
       { id: 1, kind: 'rename', source: '/home/you/Downloads/Scan 3.pdf', destination: '/home/you/Downloads/invoice Scan 3.pdf', createdAt: '2026-12-02 09:14:00', undone: true },
