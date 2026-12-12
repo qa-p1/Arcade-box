@@ -192,6 +192,7 @@ mod tests {
         let signals = RankingSignals {
             favorites: ["arcade.pdf.merge".to_string()].into(),
             uses: [("arcade.pdf.merge".to_string(), 10_000)].into(),
+            ..Default::default()
         };
         let tools = runtime.list_tools();
         let result = rank(&tools, "image resize", &signals);

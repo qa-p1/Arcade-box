@@ -77,6 +77,8 @@ const MIGRATIONS: &[&str] = &[
     // What Arcade Box changed in your files (a flow moved or renamed one), so it can be undone. Unlike history,
     // this keeps paths: undoing needs them. Only the latest ACTIVITY_KEPT entries stay.
     "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL, destination TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, undone INTEGER NOT NULL DEFAULT 0);",
+    // What search learned: which tool you opened for what you typed (no inputs or paths). Bounded by PICKS_KEPT.
+    "CREATE TABLE IF NOT EXISTS picks (query TEXT NOT NULL, tool_id TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, last_used TEXT NOT NULL, PRIMARY KEY (query, tool_id));",
 ];
 
 const ACTIVITY_KEPT: i64 = 300;
