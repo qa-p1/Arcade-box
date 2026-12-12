@@ -193,7 +193,10 @@ mod tests {
     #[test]
     fn answers_from_the_island_ranking_with_valid_items() {
         let runtime = Arcade::in_memory().unwrap();
-        let answer = query(&runtime, &json!({"query": "merge pdf", "context": {"source": "arcade.find"}}));
+        let answer = query(
+            &runtime,
+            &json!({"query": "merge pdf", "context": {"source": "arcade.find"}}),
+        );
         let items = answer["items"].as_array().unwrap();
         assert!(!items.is_empty() && items.len() <= DEFAULT_LIMIT);
         assert_eq!(ids(&answer)[0], runtime.search_tools("merge pdf")[0].id);
@@ -215,7 +218,10 @@ mod tests {
     #[test]
     fn limits_and_empty_queries() {
         let runtime = Arcade::in_memory().unwrap();
-        assert_eq!(query(&runtime, &json!({"query": "  "})), json!({"items": []}));
+        assert_eq!(
+            query(&runtime, &json!({"query": "  "})),
+            json!({"items": []})
+        );
         assert_eq!(query(&runtime, &json!({})), json!({"items": []}));
         let many = query(&runtime, &json!({"query": "e", "limit": 500}));
         assert!(many["items"].as_array().unwrap().len() <= MAX_LIMIT);
@@ -261,7 +267,8 @@ mod tests {
             plan_run(&runtime, &pick).unwrap(),
             RunPlan::Open { tool_id } if tool_id == "arcade.text.case"
         ));
-        let by_id = json!({"item": "arcade.text.case", "action": "open", "context": {"interactive": true}});
+        let by_id =
+            json!({"item": "arcade.text.case", "action": "open", "context": {"interactive": true}});
         assert!(plan_run(&runtime, &by_id).is_ok());
     }
 
@@ -271,14 +278,17 @@ mod tests {
         let unknown = json!({"item": {"id": "arcade.nope"}, "action": "open", "context": {"interactive": true}});
         let error = plan_run(&runtime, &unknown).unwrap_err();
         assert_eq!(error.reason.as_deref(), Some("not_found"));
-        let bad_action =
-            json!({"item": "arcade.text.case", "action": "delete", "context": {"interactive": true}});
+        let bad_action = json!({"item": "arcade.text.case", "action": "delete", "context": {"interactive": true}});
         assert_eq!(
-            plan_run(&runtime, &bad_action).unwrap_err().reason.as_deref(),
+            plan_run(&runtime, &bad_action)
+                .unwrap_err()
+                .reason
+                .as_deref(),
             Some("not_found")
         );
         // A tool with choices opens; it never runs from another app.
-        let run = json!({"item": "arcade.text.case", "action": "run", "context": {"interactive": true}});
+        let run =
+            json!({"item": "arcade.text.case", "action": "run", "context": {"interactive": true}});
         assert!(plan_run(&runtime, &run).is_err());
         let background = json!({"item": "arcade.text.case", "action": "open", "context": {}});
         assert_eq!(

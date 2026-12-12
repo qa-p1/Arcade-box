@@ -446,7 +446,7 @@
   {#if !box.activeResult}<ResultActions toolId={box.selectedTool.id} presets={box.selectedTool.presets} />{/if}
   {#if isRunnable(box.selectedTool)}
     <details class="alias-settings">
-      <summary><Icon name="command" size={14} /><span>Set a search alias</span><Icon name="chevron" size={13} /></summary>
+      <summary><Icon name="command" size={14} /><span>Assign alias</span><Icon name="chevron" size={13} /></summary>
       <form class="alias-form" onsubmit={(event) => { event.preventDefault(); void box.saveAlias(); }}>
         <label for="tool-alias">Type a short phrase to open this tool</label>
         <div><input id="tool-alias" bind:value={box.aliasValue} maxlength="80" placeholder="e.g. clean text" /><button type="submit" disabled={box.aliasSaving || !box.aliasValue.trim()}>{box.aliasSaving ? 'Saving…' : 'Save alias'}</button></div>

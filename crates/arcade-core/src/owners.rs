@@ -78,7 +78,8 @@ pub fn opened(tool_id: &str, app: &str, message: Option<String>) -> ToolResult {
         status: ResultStatus::Success,
         outputs: vec![],
         message: Some(
-            message.unwrap_or_else(|| format!("Opened in {}", arcade_link::manifest::app_name(app))),
+            message
+                .unwrap_or_else(|| format!("Opened in {}", arcade_link::manifest::app_name(app))),
         ),
         warnings: vec![],
         metadata: BTreeMap::from([
@@ -230,9 +231,10 @@ mod tests {
                 Ok(Handoff::Fallback)
             ));
         }
-        assert!(handoff_outcome("arcade.screen.ocr", ids::LENS, Err(LinkError::cancelled())).is_err());
-        let Ok(Handoff::Opened(result)) =
-            handoff_outcome("arcade.screen.pin", ids::LENS, Ok(None))
+        assert!(
+            handoff_outcome("arcade.screen.ocr", ids::LENS, Err(LinkError::cancelled())).is_err()
+        );
+        let Ok(Handoff::Opened(result)) = handoff_outcome("arcade.screen.pin", ids::LENS, Ok(None))
         else {
             panic!("expected an opened result");
         };

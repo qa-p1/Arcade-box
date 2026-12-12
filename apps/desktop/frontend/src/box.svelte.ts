@@ -7,12 +7,13 @@ import { cancelResultLinkAction, overlapState, pickPeerClipboard, watchLinkChang
 import type { IconName } from './lib/icon-names';
 import type { DroppedItems } from './lib/arcade';
 import { clearSearchLearning, frequentTools, recordToolPick } from './lib/arcade';
-import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
+import { aliasedTools, cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
 
 import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem } from './lib/standard-ui';
 import { pageKind, type PageKind } from './lib/page-kind';
+import { inBrowse } from './lib/browse';
 import { plainError } from './lib/plain-errors';
 import type { MediaInfo } from './lib/contracts';
 import { getContext, setContext } from 'svelte';
@@ -231,6 +232,9 @@ export function createBox() {
   let categoryFilter = $state('All tools');
   let catalogMode = $state<CatalogMode>('all');
   let dashboardQuery = $state('');
+  /** Browse lists every tool (Settings-free switch on the Tools page); off: the everyday set (lib/browse.ts). */
+  let showAllTools = $state(false);
+  let aliasedToolIds = $state<string[]>([]);
   let returnToDashboard = $state(false);
   let islandShell: HTMLElement | undefined = $state();
   let searchInput: HTMLInputElement | undefined = $state();
@@ -302,6 +306,7 @@ export function createBox() {
   const barcodeScan = $derived.by(() => selectedTool?.id === 'arcade.barcode.decode' || selectedTool?.id === 'arcade.screen.qr' ? parseStructuredOutput<BarcodeScan>(activeResult, 'structured/barcode') : null);
   const systemInformation = $derived.by(() => selectedTool?.id === 'arcade.system.system-info' ? parseStructuredOutput<SystemInformation>(activeResult, 'structured/system-info') : null);
   const processList = $derived.by(() => selectedTool?.id === 'arcade.system.process' ? parseStructuredOutput<ProcessList>(activeResult, 'structured/process-list') : null);
+  const browseContext = $derived({ favorites: new Set(favorites), recent: new Set(recentToolIds), aliased: new Set(aliasedToolIds), ownerOpens });
   const visibleDashboardTools = $derived.by(() => {
     if (catalogMode === 'engines' || catalogMode === 'jobs' || catalogMode === 'pipelines' || catalogMode === 'plugins') return [];
     let result = catalogMode === 'recent'
@@ -314,9 +319,15 @@ export function createBox() {
     const term = dashboardQuery.trim().toLowerCase();
     if (term) {
       result = result.filter((tool) => catalogSearchText.get(tool.id)?.includes(term));
+    } else if (catalogMode === 'all' && !showAllTools) {
+      result = result.filter((tool) => inBrowse(tool.id, browseContext));
     }
     return result;
   });
+  /** How many tools browse leaves out right now (the "Show all tools" switch says so). */
+  const browseHiddenCount = $derived(catalogMode === 'all' && !dashboardQuery.trim()
+    ? implementedTools.filter((tool) => (categoryFilter === 'All tools' || tool.category === categoryFilter) && !inBrowse(tool.id, browseContext)).length
+    : 0);
   const dashboardSearchAnnouncement = $derived(dashboardQuery.trim()
     ? `${visibleDashboardTools.length} ${visibleDashboardTools.length === 1 ? 'tool' : 'tools'} shown in the catalog.`
     : '');
@@ -567,6 +578,8 @@ export function createBox() {
       history = historyList;
       favorites = favoriteList;
       frequentToolIds = frequent;
+      void aliasedTools().then((ids) => { aliasedToolIds = ids; }).catch(() => {});
+      void getPreference('show_all_tools').then((value) => { showAllTools = value === 'true'; }).catch(() => {});
       mergeBackgroundJobs(jobs);
       onboardingComplete = onboarding === 'true';
       shortcutInfo = shortcut;
@@ -1518,6 +1531,7 @@ export function createBox() {
     try {
       await setAlias(aliasValue.trim(), selectedTool.id);
       aliasMessage = `“${aliasValue.trim()}” now opens ${selectedTool.name}.`;
+      if (!aliasedToolIds.includes(selectedTool.id)) aliasedToolIds = [...aliasedToolIds, selectedTool.id];
       aliasValue = '';
     } catch (error) {
       aliasMessage = messageOf(error);
@@ -2098,6 +2112,12 @@ export function createBox() {
     get tesseractMissing() { return tesseractMissing; },
     get overlaps() { return overlaps; },
     ownerOpens,
+    get showAllTools() { return showAllTools; },
+    setShowAllTools(value: boolean) {
+      showAllTools = value;
+      void setPreference('show_all_tools', value ? 'true' : 'false').catch(() => {});
+    },
+    get browseHiddenCount() { return browseHiddenCount; },
     set overlaps(value) { overlaps = value; },
     get peerRequestId() { return peerRequestId; },
     set peerRequestId(value) { peerRequestId = value; },

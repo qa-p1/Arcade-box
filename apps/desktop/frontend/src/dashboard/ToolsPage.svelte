@@ -36,6 +36,10 @@
       <option value="All tools">All categories</option>
       {#each box.categories as name (name)}<option value={name}>{name}</option>{/each}
     </select>
+    <label class="show-all" title="Browse lists the everyday tools. Search always finds every tool.">
+      <input type="checkbox" checked={box.showAllTools} onchange={(event) => box.setShowAllTools(event.currentTarget.checked)} />
+      <span>Show all tools{#if !box.showAllTools && box.browseHiddenCount} <span class="muted">({box.browseHiddenCount} more)</span>{/if}</span>
+    </label>
   {/if}
 </div>
 <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{box.dashboardSearchAnnouncement}</div>
@@ -59,7 +63,12 @@
       <h2>Nothing used yet</h2><p>Tools you run from the Island show up here.</p>
       <div class="btn-group"><button type="button" class="btn" onclick={() => { box.catalogMode = 'all'; box.categoryFilter = 'All tools'; }}>Browse tools</button></div>
     {:else}
-      <h2>No tools here</h2><p>This category has no tools yet.</p>
+      {#if box.browseHiddenCount}
+        <h2>Nothing everyday here</h2><p>This category's tools are specialist ones. Search finds them, or show them all.</p>
+        <div class="btn-group"><button type="button" class="btn" onclick={() => box.setShowAllTools(true)}>Show all tools</button></div>
+      {:else}
+        <h2>No tools here</h2><p>This category has no tools yet.</p>
+      {/if}
     {/if}
   </div>
 {:else}
@@ -92,6 +101,8 @@
   .tools-toolbar { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-bottom: var(--sp-16); }
   .tools-toolbar .search-field { flex: 1 1 260px; min-width: 0; }
   .tools-toolbar .select { flex: 0 1 220px; min-width: 0; height: var(--h-search); }
+  .show-all { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .show-all .muted { opacity: 0.7; }
   .tool-card-wrap { position: relative; min-width: 0; }
   .tool-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: var(--sp-12); row-gap: var(--sp-2); width: 100%; height: 100%; min-width: 0; padding-right: 44px; color: inherit; font: inherit; text-align: left; }
   .tool-card .glyph-tile { grid-row: 1 / 3; }

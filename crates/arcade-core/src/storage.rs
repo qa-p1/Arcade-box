@@ -295,7 +295,9 @@ impl Storage {
         let mut statement =
             connection.prepare("SELECT alias, tool_id FROM custom_aliases ORDER BY alias")?;
         let mut aliases: HashMap<String, Vec<String>> = HashMap::new();
-        for row in statement.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        for row in
+            statement.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        {
             let (alias, tool_id) = row?;
             aliases.entry(tool_id).or_default().push(alias);
         }

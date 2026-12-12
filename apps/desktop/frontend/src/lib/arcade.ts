@@ -97,6 +97,12 @@ export async function setAlias(alias: string, toolId: string): Promise<void> {
   await invoke<void>('set_alias', { alias, toolId });
 }
 
+/** The tools that have a custom alias. */
+export async function aliasedTools(): Promise<string[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<string[]>('aliased_tools');
+}
+
 export async function startJob(request: ToolRequest): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('start_job', { request });
@@ -181,12 +187,14 @@ export async function watchJobUpdates(handler: (job: JobSnapshot) => void): Prom
   return listen<JobSnapshot>('arcade://job-update', ({ payload }) => handler(payload));
 }
 
-export async function getPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page'): Promise<string | null> {
+export type PreferenceKey = 'onboarding_complete' | 'theme' | 'dashboard_page' | 'show_all_tools' | 'whats_new_seen';
+
+export async function getPreference(key: PreferenceKey): Promise<string | null> {
   requireDesktopRuntime();
   return invoke<string | null>('get_preference', { key });
 }
 
-export async function setPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page', value: string): Promise<void> {
+export async function setPreference(key: PreferenceKey, value: string): Promise<void> {
   requireDesktopRuntime();
   await invoke<void>('set_preference', { key, value });
 }

@@ -438,6 +438,7 @@ pub fn run(args: Vec<String>) {
             commands::tools::list_favorites,
             commands::tools::set_favorite,
             commands::tools::set_alias,
+            commands::tools::aliased_tools,
             commands::tools::get_preference,
             commands::tools::set_preference,
             clipboard_history::clipboard_history_status,

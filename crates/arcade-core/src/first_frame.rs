@@ -63,7 +63,10 @@ mod tests {
     #[test]
     fn empty_stats_report_nulls() {
         let stats = FirstFrameStats::default();
-        assert_eq!(stats.to_json(), json!({"last": null, "p95": null, "samples": 0}));
+        assert_eq!(
+            stats.to_json(),
+            json!({"last": null, "p95": null, "samples": 0})
+        );
     }
 
     #[test]
@@ -91,7 +94,10 @@ mod tests {
     fn one_sample_is_its_own_p95_and_absurd_samples_are_dropped() {
         let mut stats = FirstFrameStats::default();
         stats.record(72);
-        assert_eq!(stats.to_json(), json!({"last": 72, "p95": 72, "samples": 1}));
+        assert_eq!(
+            stats.to_json(),
+            json!({"last": 72, "p95": 72, "samples": 1})
+        );
         stats.record(MAX_SAMPLE_MS + 1);
         assert_eq!(stats.samples(), 1);
     }
