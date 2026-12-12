@@ -1875,40 +1875,30 @@ pub async fn run_screen_tool(
         return Err("This screen action is not available yet".into());
     }
     use arcade_core::link::consumer;
-    use arcade_link::{InvokeRequest, ids};
-    // Ruler and Pin live in Lens. Colour is picked like OCR and QR (BR-13): Lens
-    // only captures the area, and the Island's sampler shows and returns the colour.
-    let mode = match tool_id {
-        "arcade.screen.ruler" => Some("measure"),
-        "arcade.screen.pin" => Some("pin"),
-        _ => None,
-    };
-    if let Some(mode) = mode
-        .filter(|_| consumer::peer_action(&runtime, ids::LENS, "lens.capture_and_act").is_some())
-    {
+    use arcade_core::owners::{self, Handoff};
+    use arcade_link::ids;
+    // One verb per app: Lens owns the screen. When it is installed, each screen tool opens Lens in its own mode
+    // (capture palette, text, colour, pin, measure) and Box stays out of the way. A Lens too old for the mode, or
+    // none at all, leaves Box's own tool below.
+    if owners::lens_request(&runtime, tool_id).is_some() {
         let worker = runtime.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            consumer::invoke(
-                &worker,
-                ids::LENS,
-                InvokeRequest::new("lens.capture_and_act", ids::BOX).options(json!({"mode":mode})),
-                &cancelled,
-            )
+        let owned = tool_id.to_string();
+        let cancel = cancelled.clone();
+        let handed = tauri::async_runtime::spawn_blocking(move || {
+            owners::open_in_lens(&worker, &owned, &cancel)
         })
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.user_message("Arcade Lens"))?;
-        return Ok(Some(ToolResult {
-            tool_id: tool_id.into(),
-            status: ResultStatus::Success,
-            outputs: vec![],
-            message: result.message,
-            warnings: vec![],
-            metadata: BTreeMap::from([
-                ("providerId".into(), json!("screen.select.lens")),
-                ("handedOver".into(), json!(true)),
-            ]),
-        }));
+        .map_err(|e| e.to_string())?;
+        match handed {
+            Some(Ok(Handoff::Opened(mut result))) => {
+                result
+                    .metadata
+                    .insert("providerId".into(), json!("screen.select.lens"));
+                return Ok(Some(result));
+            }
+            Some(Err(error)) => return Err(error),
+            Some(Ok(Handoff::Fallback)) | None => {}
+        }
     }
     let delegated = consumer::peer_action(&runtime, ids::LENS, "lens.capture").is_some();
     let selected = if delegated {

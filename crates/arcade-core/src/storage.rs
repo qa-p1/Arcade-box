@@ -289,6 +289,19 @@ impl Storage {
         Ok(())
     }
 
+    /// Every custom alias, by the tool it opens.
+    pub fn aliases_by_tool(&self) -> Result<HashMap<String, Vec<String>>, rusqlite::Error> {
+        let connection = self.connection.lock().expect("storage mutex poisoned");
+        let mut statement =
+            connection.prepare("SELECT alias, tool_id FROM custom_aliases ORDER BY alias")?;
+        let mut aliases: HashMap<String, Vec<String>> = HashMap::new();
+        for row in statement.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (alias, tool_id) = row?;
+            aliases.entry(tool_id).or_default().push(alias);
+        }
+        Ok(aliases)
+    }
+
     pub fn resolve_alias(&self, alias: &str) -> Result<Option<String>, rusqlite::Error> {
         let connection = self.connection.lock().expect("storage mutex poisoned");
         connection

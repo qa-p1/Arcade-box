@@ -156,6 +156,30 @@ pub fn invoke(
     invoke_resident(&mut client, &request, cancelled)
 }
 
+/// Brings a peer's main window forward (`app.activate`), starting the peer first when it isn't running. Only for
+/// a user's request: Box never starts another app on its own.
+pub fn activate(runtime: &Arcade, app: &str) -> Result<(), LinkError> {
+    let registry = registry(runtime);
+    registry.refresh();
+    if !LinkSettings::load(runtime).uses(app) {
+        return Err(LinkError::denied(arcade_link::error::reason::DISABLED));
+    }
+    let manifest = registry
+        .with(|r| r.get(app).cloned())
+        .ok_or_else(|| LinkError::new(ErrorCode::NotInstalled, "peer is missing"))?;
+    if !manifest.settings.link_enabled {
+        return Err(LinkError::denied(arcade_link::error::reason::DISABLED));
+    }
+    let locations = Locations::discover();
+    let mut client = match Client::connect(&locations, app, &me()) {
+        Ok(client) => client,
+        Err(_) => arcade_link::client::launch_and_connect(&locations, &manifest, &me())?,
+    };
+    client
+        .call(arcade_link::wire::method::APP_ACTIVATE, json!({}))
+        .map(|_| ())
+}
+
 /// Wait only while this user-requested operation is active. Return after a
 /// cancellation acknowledgement, even if a peer keeps its picker open. Box
 /// can then release its private workspace instead of waiting indefinitely.

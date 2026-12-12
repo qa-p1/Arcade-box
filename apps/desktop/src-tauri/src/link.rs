@@ -954,6 +954,24 @@ pub fn pick_peer_clipboard(
     if let Some(window) = &window {
         let _ = window.hide();
     }
+    // One verb per app: Clipboard History opens Arcade Clipboard's own window. Its picker (below) is the fallback
+    // for a Clipboard that can't show its window over Link.
+    match arcade_core::owners::open_in_clipboard(&runtime) {
+        Some(Ok(arcade_core::owners::Handoff::Opened(result))) => {
+            if let Some(window) = &window {
+                crate::island::finish_handed_over(window);
+            }
+            return Ok(result);
+        }
+        Some(Err(error)) => {
+            if let Some(window) = window {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            return Err(error);
+        }
+        Some(Ok(arcade_core::owners::Handoff::Fallback)) | None => {}
+    }
     let result = consumer::pick_clipboard(&runtime, &request.cancelled);
     if let Some(window) = window {
         let _ = window.show();

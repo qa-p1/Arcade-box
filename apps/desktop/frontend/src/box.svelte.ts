@@ -10,12 +10,16 @@ import { clearSearchLearning, frequentTools, recordToolPick } from './lib/arcade
 import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
+
 import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem } from './lib/standard-ui';
 import { pageKind, type PageKind } from './lib/page-kind';
 import { plainError } from './lib/plain-errors';
 import type { MediaInfo } from './lib/contracts';
 import { getContext, setContext } from 'svelte';
 import * as Format from './design/format';
+
+/** Box's screen tools that Arcade Lens owns (`arcade_core::owners::LENS_MODES`); Screen Recorder stays in Box. */
+export const LENS_OWNED_TOOLS = ['arcade.screen.screenshot', 'arcade.screen.qr', 'arcade.screen.ocr', 'arcade.screen.color', 'arcade.screen.pin', 'arcade.screen.ruler'];
 
 /** The dashboard's pages, as the tray, CLI and Link name them (dashboard.rs PAGES). */
 const DASHBOARD_PAGES = ['all', 'favorites', 'recent', 'jobs', 'pipelines', 'plugins', 'engines', 'settings'] as const;
@@ -746,7 +750,8 @@ export function createBox() {
       const entry = Array.from(islandShell?.querySelectorAll<HTMLElement>('#tool-input, .granted-file-picker, .input-folder-picker button, .standard-tool-form input:not([type=checkbox]), .standard-tool-form select, .run-button') ?? []).find((element) => element.getClientRects().length && !element.hasAttribute('disabled'));
       (entry ?? selectedToolHeading)?.focus({ preventScroll: true });
       islandContent?.scrollTo({ top: 0 });
-      if (tool.id === 'arcade.system.clipboard-history' && overlaps.clipboardPick) void submitTool();
+      // Opening the tool opens the app that owns it; the Island gets out of the way.
+      if (ownerOpens(tool.id)) void submitTool();
     });
   }
 
@@ -1618,6 +1623,7 @@ export function createBox() {
     }
     if (selectedTool.id === 'arcade.system.clipboard-history') return overlaps.clipboardPick;
     if (selectedTool.id === 'arcade.system.paste-plain') return plainPasteStatus?.available === true;
+    if (ownerOpens(selectedTool.id)) return true;
     if (selectedTool.id === 'arcade.screen.ocr' && !screenOcrAvailable) return false;
     if (isScreenTool(selectedTool.id) && screenStatus?.captureAvailable === false) return false;
     if (isScreenTool(selectedTool.id)) return true;
@@ -1653,6 +1659,13 @@ export function createBox() {
 
   function isScreenTool(toolId: string): boolean {
     return ['arcade.screen.screenshot', 'arcade.screen.qr', 'arcade.screen.ocr', 'arcade.screen.color', 'arcade.screen.ruler', 'arcade.screen.pin', 'arcade.screen.recorder'].includes(toolId);
+  }
+
+  /** One verb per app: the owner app is installed and opens in this tool's place (Lens for the screen tools but
+   * the recorder, Clipboard for Clipboard History), as Process Finder opens Control. Box's tool is the fallback. */
+  function ownerOpens(toolId: string): boolean {
+    if (toolId === 'arcade.system.clipboard-history') return overlaps.clipboardPick;
+    return LENS_OWNED_TOOLS.includes(toolId) && overlaps.lensActions;
   }
 
   function isScreenRecorderTool(toolId: string): boolean {
@@ -2084,6 +2097,7 @@ export function createBox() {
     set tesseractMessage(value) { tesseractMessage = value; },
     get tesseractMissing() { return tesseractMissing; },
     get overlaps() { return overlaps; },
+    ownerOpens,
     set overlaps(value) { overlaps = value; },
     get peerRequestId() { return peerRequestId; },
     set peerRequestId(value) { peerRequestId = value; },

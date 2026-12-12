@@ -636,6 +636,15 @@ pub(crate) fn request_hide_island(
     });
 }
 
+/// A tool handed its job to the app that owns it (Lens, Clipboard) while the Island was hidden for it: the Island
+/// stays closed, the page goes back to search, and the WebView is released like any closed Island's.
+pub(crate) fn finish_handed_over(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    let _ = window.set_always_on_top(false);
+    let _ = window.emit("arcade://island-hidden", ());
+    schedule_island_release(window, ISLAND_IDLE_RELEASE);
+}
+
 /// `--hide`: hides the Island if it is open; nothing else changes.
 pub(crate) fn hide_island_app(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("island") {
