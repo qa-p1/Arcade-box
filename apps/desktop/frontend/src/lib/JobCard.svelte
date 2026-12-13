@@ -2,7 +2,7 @@
   // One card for a job, the same in the Island and on the Jobs page: what it works on, its steps with the current
   // one marked, a bar that only moves forward, the numbers (size, speed, time left), and what to do next.
   import Icon from './Icon.svelte';
-  import { draggableArtifact, openToolInIsland } from './arcade';
+  import { copyImageResult, draggableArtifact, invokeResultLinkAction, openToolInIsland, resultLinkActions, type ResultLinkAction } from './arcade';
   import type { JobSnapshot } from './contracts';
   import { estimateSecondsLeft, jobOutputTokens, statsText } from './job-format';
   import { plainError } from './plain-errors';
@@ -38,6 +38,73 @@
           : job.status === 'interrupted' ? 'Stopped when Arcade Box closed'
             : job.status === 'cancelled' ? 'Cancelled' : 'Done'),
   );
+
+  // A finished job with one output is a result card (Link 1.4 design/RESULT_CARD.md): drag it out, Copy, Pin, Send to
+  // Shelf, Open in Look, Show in folder, and the rest under More. An action whose app is missing or has Link off is
+  // left out, never disabled. Actions that send the result off this computer stay in the result view, which asks.
+  const CARD_ACTIONS: { key: string; label: string; hint: string; icon: 'pin' | 'archive' | 'eye'; keys: string[] }[] = [
+    { key: 'arcade.lens/lens.pin', label: 'Pin', hint: 'P', icon: 'pin', keys: ['p'] },
+    { key: 'arcade.shelf/shelf.add', label: 'Send to Shelf', hint: 'S', icon: 'archive', keys: ['s'] },
+    { key: 'arcade.look/look.preview', label: 'Open in Look', hint: 'Space', icon: 'eye', keys: [' '] },
+  ];
+  const resultCard = $derived(job.status === 'succeeded' && outputs.length === 1 && !!job.result);
+  const output = $derived(resultCard ? job.result?.outputs.find((o) => o.value === outputs[0]) ?? null : null);
+  const copyable = $derived(!!output?.mime.startsWith('image/'));
+  let linkActions = $state<ResultLinkAction[]>([]);
+  let moreOpen = $state(false);
+  let cardMessage = $state('');
+  $effect(() => {
+    const result = resultCard ? job.result : null;
+    if (!result) { linkActions = []; return; }
+    let cancelled = false;
+    void resultLinkActions(result.outputs, job.toolId, null)
+      .then((actions) => { if (!cancelled) linkActions = actions.filter((a) => a.enabled && !a.confirm && !a.forTool); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  });
+  const cardActions = $derived(CARD_ACTIONS.flatMap((c) => {
+    const action = linkActions.find((a) => a.key === c.key);
+    return action ? [{ ...c, action }] : [];
+  }));
+  const moreActions = $derived(linkActions.filter((a) => !CARD_ACTIONS.some((c) => c.key === a.key)));
+
+  async function runLink(action: ResultLinkAction): Promise<void> {
+    if (!job.result) return;
+    cardMessage = '';
+    moreOpen = false;
+    try {
+      const reply = await invokeResultLinkAction(`${job.id}-${Date.now()}`, action.key, job.result.outputs, job.toolId, null);
+      cardMessage = reply.message || `Sent to ${action.app}`;
+    } catch (error) {
+      cardMessage = plainError(String(error));
+    }
+  }
+
+  async function copy(): Promise<void> {
+    cardMessage = '';
+    try {
+      await copyImageResult(outputs[0]);
+      cardMessage = 'Copied';
+    } catch (error) {
+      cardMessage = plainError(String(error));
+    }
+  }
+
+  // The card's keys work while the card itself has focus (its buttons keep their own keys).
+  function cardKey(event: KeyboardEvent): void {
+    if (!resultCard || event.target !== event.currentTarget) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && copyable) {
+      event.preventDefault();
+      void copy();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const hit = cardActions.find((c) => c.keys.includes(event.key.toLowerCase()));
+    if (hit) {
+      event.preventDefault();
+      void runLink(hit.action);
+    }
+  }
 
   function retry(): void {
     if (onRetry) return onRetry();
@@ -85,7 +152,14 @@
     {:else}
       {#if outputs.length === 1}
         <button type="button" class="btn sm" onclick={() => void box.showArtifact(outputs[0], false)}><Icon name="external" size={13} /><span>Open</span></button>
+        {#if copyable}<button type="button" class="btn sm ghost" title="Copy (Ctrl+C)" onclick={() => void copy()}><Icon name="copy" size={13} /><span>Copy</span></button>{/if}
+        {#each cardActions as c (c.key)}
+          <button type="button" class="btn sm ghost" title="{c.label} ({c.hint})" onclick={() => void runLink(c.action)}><Icon name={c.icon} size={13} /><span>{c.label}</span></button>
+        {/each}
         <button type="button" class="btn sm ghost" onclick={() => void box.showArtifact(outputs[0], true)}><Icon name="showInFolder" size={13} /><span>Show in folder</span></button>
+        {#if moreActions.length}
+          <button type="button" class="btn sm ghost" aria-label="More actions" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}><Icon name="more" size={13} /></button>
+        {/if}
       {/if}
       {#if job.result && tool && outputs.length !== 1}
         <button type="button" class="btn sm" onclick={() => box.viewJobResult(job)}><Icon name="external" size={13} /><span>{outputs.length > 1 ? `Open ${outputs.length} results` : 'Open result'}</span></button>
@@ -95,10 +169,19 @@
       {/if}
     {/if}
   </div>
+  {#if moreOpen && moreActions.length}
+    <div class="job-card-more" role="group" aria-label="More actions">
+      {#each moreActions as action (action.key)}
+        <button type="button" class="btn sm ghost" onclick={() => void runLink(action)}><span>{action.title}</span></button>
+      {/each}
+    </div>
+  {/if}
+  {#if cardMessage}<p class="job-card-note" role="status">{cardMessage}</p>{/if}
 {/snippet}
 
 {#if !active && outputs.length === 1}
-  <article class="job-card" class:job-failed={failed} aria-label="{title}: {box.jobStatusText(job.status)}" use:draggableArtifact={outputs[0]}>{@render body()}</article>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the result card takes its keys while focused: P, S, Space, Ctrl+C) -->
+  <article class="job-card" class:result-card={resultCard} class:job-failed={failed} aria-label={resultCard ? `Result: ${title}` : `${title}: ${box.jobStatusText(job.status)}`} tabindex={resultCard ? 0 : undefined} onkeydown={cardKey} use:draggableArtifact={outputs[0]}>{@render body()}</article>
 {:else}
   <article class="job-card" class:job-active={active} class:job-failed={failed} aria-label="{title}: {box.jobStatusText(job.status)}">{@render body()}</article>
 {/if}

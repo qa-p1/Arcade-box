@@ -88,10 +88,13 @@ fn build_document(runtime: &Arcade) -> ManifestDocument {
             core_link::load_provider_cache(runtime).as_ref(),
         ));
     }
+    let search = core_link::search_provider(&LinkSettings::load(runtime));
     ManifestDocument {
         manifest,
         additions: ManifestAdditions {
             menu: menu_items(),
+            events: core_link::events(),
+            search,
             logs: None,
             docs: Some(Docs {
                 version: env!("CARGO_PKG_VERSION").into(),
@@ -122,6 +125,7 @@ pub fn print_manifest() {
             ),
             additions: ManifestAdditions {
                 menu: menu_items(),
+                events: core_link::events(),
                 docs: Some(Docs {
                     version: env!("CARGO_PKG_VERSION").into(),
                 }),
@@ -314,6 +318,8 @@ impl Handler for BoxHandler {
             arcade_link::wire::method::APP_SHORTCUTS_SET,
             arcade_link::wire::method::APP_SETTINGS_EXPORT,
             arcade_link::wire::method::APP_SETTINGS_IMPORT,
+            arcade_link::wire::method::SEARCH_QUERY,
+            arcade_link::wire::method::SEARCH_RUN,
         ]
         .into_iter()
         .map(str::to_owned)
@@ -445,6 +451,54 @@ impl Handler for BoxHandler {
         build_document(&self.runtime()).manifest.actions
     }
 
+    /// Link 1.4: Box's tools as rows in Arcade Find (the Island's own ranking, aliases first).
+    fn search_query(
+        &self,
+        query: &arcade_link::search::SearchQuery,
+    ) -> Result<Vec<arcade_link::search::SearchItem>, LinkError> {
+        let params =
+            serde_json::to_value(query).map_err(|error| LinkError::internal(error.to_string()))?;
+        let answer = arcade_core::search_provider::query(&self.runtime(), &params);
+        Ok(answer["items"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| serde_json::from_value(item.clone()).ok())
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Link 1.4: a pick in Find. The tool is looked up again; both actions open it in the Island, where a tool
+    /// that needs nothing runs at once (the "run" action is offered only for those).
+    fn search_run(
+        &self,
+        request: &arcade_link::search::SearchRunRequest,
+    ) -> Result<arcade_link::search::SearchRunReply, LinkError> {
+        let params = serde_json::json!({
+            "item": request.item,
+            "action": request.action,
+            "context": {"source": request.context.source, "interactive": request.context.interactive},
+        });
+        let runtime = self.runtime();
+        let tool_id = match arcade_core::search_provider::plan_run(&runtime, &params)? {
+            arcade_core::search_provider::RunPlan::Open { tool_id } => tool_id,
+            arcade_core::search_provider::RunPlan::Run(run) => run.tool_id,
+        };
+        let open = LinkOpen {
+            source: request.context.source.clone(),
+            tool: Some(tool_id),
+            files: Vec::new(),
+            text: None,
+            options: Default::default(),
+        };
+        let open =
+            serde_json::to_value(open).map_err(|error| LinkError::internal(error.to_string()))?;
+        crate::open_link_request(&self.app, open);
+        Ok(arcade_link::search::SearchRunReply::Done)
+    }
+
     fn invoke(&self, request: InvokeRequest, ctx: &InvokeContext) -> Result<Reply, LinkError> {
         let request = core_link::pipeline_request(request);
         if request.action == "box.open" {
@@ -523,7 +577,7 @@ impl Handler for BoxHandler {
         } else {
             "foreground"
         };
-        serde_json::json!({ "mode": mode, "jobs": self.app.state::<JobManager>().list().iter().filter(|j| !terminal(j.status)).count(), "tray": tray_state() })
+        serde_json::json!({ "mode": mode, "jobs": self.app.state::<JobManager>().list().iter().filter(|j| !terminal(j.status)).count(), "tray": tray_state(), "firstFrameMs": crate::island::first_frame_json() })
     }
 
     fn activate(&self) -> Result<(), LinkError> {
@@ -563,6 +617,17 @@ fn tray_state() -> &'static str {
         1 => "own",
         2 => "hosted",
         _ => "none",
+    }
+}
+
+/// Link 1.4 `shortcut.used`: Box's own global shortcut fired (Tools' tour waits for it). Nothing happens while
+/// Link is off or no one subscribed.
+pub fn publish_shortcut_used() {
+    if let Some(presence) = slot().lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        presence.publish_event(
+            arcade_link::manifest::events::SHORTCUT_USED,
+            serde_json::json!({ "text": "island" }),
+        );
     }
 }
 

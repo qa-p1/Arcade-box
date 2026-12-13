@@ -9,7 +9,7 @@
   import {
     aboutInfo, chooseSaveFolder, clearClipboardHistory, clipboardHistoryStatus, copyText, diagnostics, loginItem, openLogs, openNotices,
     openReviewedUrl, openTools, saveFolder, setClipboardHistoryEnabled, setClipboardHistoryExclusions, setClipboardHistoryRetention,
-    setLoginItem, setShortcut, shortcutOwner, type AboutInfo, type LoginItem,
+    setLoginItem, setPreference, setShortcut, shortcutOwner, systemMaterial, type AboutInfo, type LoginItem, type SystemMaterial,
   } from '../lib/arcade';
   import type { ClipboardHistoryStatus } from '../lib/contracts';
   import { privacyLabel } from '../lib/tool-utils';
@@ -52,6 +52,7 @@
   ];
 
   let login = $state<LoginItem | null>(null);
+  let material = $state<SystemMaterial | null>(null);
   let folder = $state<string | null>(null);
   let about = $state<AboutInfo | null>(null);
   let clipboard = $state<ClipboardHistoryStatus | null>(null);
@@ -76,6 +77,7 @@
 
   onMount(() => {
     void loginItem().then((item) => { login = item; }).catch(() => {});
+    void systemMaterial().then((state) => { material = state; }).catch(() => {});
     void saveFolder().then((path) => { folder = path; }).catch(() => {});
     void aboutInfo().then((info) => { about = info; }).catch(() => {});
     void clipboardHistoryStatus().then((status) => { clipboard = status; exclusions = status.excludedApplications.join('\n'); }).catch(() => {});
@@ -125,6 +127,12 @@
         {/each}
       </div>
     </div>
+    {#if material?.supported}
+      <label class="row switch-row">
+        <span class="row-main"><span class="row-title">Windows material</span><span class="row-sub">{material.enabled !== material.active ? 'Applies the next time the Dashboard opens.' : 'Mica behind the sidebar, like other Windows 11 apps.'}</span></span>
+        <input class="switch" type="checkbox" checked={material.enabled} disabled={busy === 'material'} onchange={(event) => { const enabled = event.currentTarget.checked; void act('material', async () => { await setPreference('system_material', enabled ? 'true' : 'false'); material = material && { ...material, enabled }; }, "Couldn't change the Windows material."); }} />
+      </label>
+    {/if}
     <label class="row switch-row" class:disabled={!login?.available}>
       <span class="row-main"><span class="row-title">Start at login</span>{#if login && !login.available}<span class="row-sub">{login.reason}</span>{:else}<span class="row-sub">Box waits in the background, ready for its shortcut.</span>{/if}</span>
       <input class="switch" type="checkbox" checked={login?.enabled ?? false} disabled={!login?.available || busy === 'login'} onchange={(event) => { const enabled = event.currentTarget.checked; void act('login', async () => { login = await setLoginItem(enabled); }, "Couldn't change start at login."); }} />

@@ -31,7 +31,10 @@ static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
 
 /// Opens (or focuses) the dashboard, on `page` when one is given.
 pub(crate) fn open(app: &tauri::AppHandle, page: Option<&str>) {
-    let page = page.filter(|page| PAGES.contains(page)).map(str::to_owned);
+    // "about" is Settings scrolled to About (tray: Troubleshooting › About); it isn't a page of its own.
+    let page = page
+        .filter(|page| PAGES.contains(page) || *page == "about")
+        .map(str::to_owned);
     let handle = app.clone();
     log_line!("Arcade Box dashboard: open requested");
     crate::later_on_main_thread(app, move || {
@@ -82,6 +85,7 @@ fn window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
         config.width = width.max(config.min_width.unwrap_or(0.0));
         config.height = height.max(config.min_height.unwrap_or(0.0));
     }
+    crate::material::prepare(app, &mut config);
     log_line!("Arcade Box dashboard: creating its WebView");
     let window = match tauri::WebviewWindowBuilder::from_config(app, &config)
         .map(crate::in_box_folder)

@@ -128,7 +128,12 @@ pub(crate) fn get_preference(
 ) -> Result<Option<String>, String> {
     if !matches!(
         key.as_str(),
-        "onboarding_complete" | "theme" | "dashboard_page" | "show_all_tools" | "whats_new_seen"
+        "onboarding_complete"
+            | "theme"
+            | "dashboard_page"
+            | "show_all_tools"
+            | "whats_new_seen"
+            | "system_material"
     ) {
         return Err("Unknown preference".into());
     }
@@ -152,6 +157,8 @@ pub(crate) fn set_preference(
         "dashboard_page" => crate::dashboard::PAGES.contains(&value.as_str()),
         // Browse lists every tool, specialist and handed-off ones too.
         "show_all_tools" => matches!(value.as_str(), "true" | "false"),
+        // Windows 11's Mica behind the Dashboard sidebar (material.rs).
+        "system_material" => matches!(value.as_str(), "true" | "false"),
         // The minor version whose "What's new" card was dismissed (e.g. "1.3").
         "whats_new_seen" => {
             value.len() <= 16

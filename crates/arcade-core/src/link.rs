@@ -996,6 +996,20 @@ pub fn pipelines_result(runtime: &Arcade) -> Result<InvokeResult, LinkError> {
     })
 }
 
+/// Link 1.4: Box's tools as rows in Arcade Find (a live provider), while Link is on.
+pub fn search_provider(settings: &LinkSettings) -> Option<arcade_link::search::SearchProvider> {
+    settings
+        .enabled
+        .then(|| arcade_link::search::SearchProvider::live("Tools", &["tool"]))
+}
+
+/// Link 1.4: the events Box announces; `shortcut.used` is what Arcade Tools' tour waits for.
+pub fn events() -> Vec<arcade_link::manifest::EventInfo> {
+    vec![arcade_link::manifest::EventInfo::shortcut_used(
+        "Arcade Box",
+    )]
+}
+
 /// Box's manifest. `executable` is the desktop app, which also serves
 /// one-shot requests (`--arcade-invoke`) without starting its UI.
 pub fn manifest(

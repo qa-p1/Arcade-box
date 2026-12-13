@@ -431,8 +431,8 @@ dependencies = [
 
 [[package]]
 name = "arcade-link"
-version = "1.2.0"
-source = "git+https://github.com/qa-p1/Arcade-Link?tag=v1.2.0#b6958325eeae73200b4c9693e4ec3967a90055b7"
+version = "1.4.0"
+source = "git+https://github.com/qa-p1/Arcade-Link?rev=a62c4a1fe9356e44ba8bbd88781e1e318781b5e8#a62c4a1fe9356e44ba8bbd88781e1e318781b5e8"
 dependencies = [
  "getrandom 0.4.3",
  "interprocess",

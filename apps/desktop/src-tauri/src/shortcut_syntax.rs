@@ -9,8 +9,12 @@
 
 use arcade_link::accelerator;
 
-/// The default chord on every OS (STANDARD §10: ⌃⌥Space on macOS too).
+/// The default chord: ⌃⌥Space on Windows and Linux. On macOS ⇧⌘Space (Arcade's macOS family, Link 1.4
+/// SHORTCUTS.md): Option+Command+Space opens Finder's search window and ⌃⌥Space switches input sources.
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT: &str = "Ctrl+Alt+Space";
+#[cfg(target_os = "macos")]
+pub const DEFAULT: &str = "Shift+Super+Space";
 /// macOS's default before 0.4.0 (⇧⌘Space), which existing users keep.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const MACOS_PREVIOUS_DEFAULT: &str = "Shift+Super+Space";

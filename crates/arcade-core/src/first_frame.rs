@@ -21,6 +21,12 @@ pub struct FirstFrameStats {
 }
 
 impl FirstFrameStats {
+    pub const fn new() -> Self {
+        Self {
+            recent: VecDeque::new(),
+        }
+    }
+
     pub fn record(&mut self, ms: u64) {
         if ms > MAX_SAMPLE_MS {
             return;

@@ -18,6 +18,17 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   install it through Arcade Tools (Lens for Screenshot, Screen QR, Screen OCR, Screen Color Picker, Pin and Screen
   Ruler; Clipboard for Clipboard History), as Process Finder offers Control.
 
+- **Box tools in Arcade Find** (Link 1.4 search provider): Find lists matching tools, and picking one opens it in the
+  Island.
+- **A finished job is a result card**: drag the file out, Copy an image, Pin it (Arcade Lens), Send to Shelf, Open in
+  Look and Show in folder, with the rest under More. An action shows only when its app is installed with Link on.
+  With the card focused, P, S, Space and Ctrl+C do the same.
+- **What's new** card on the dashboard after an update, once per version; a new install skips it.
+- **Tray › Troubleshooting** holds Restart and About.
+- **Windows material** (Windows 11): Settings › General can put Mica behind the dashboard sidebar. Off by default.
+- Link status and `--status` report how long the Island takes to show (`firstFrameMs`: last and p95 of the last 20),
+  and pressing Box's shortcut announces `shortcut.used` for Arcade Tools' tour.
+
 ### Changed
 
 - **Search results show two lines of description** instead of cutting it off at one. Every result row is the same
@@ -26,6 +37,8 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
   hid after 140 ms before); typing no longer slides the card or fades the result list in; quick tools' results update
   without fading as you type; opening a tool fades in 120 ms. Reduced motion turns all of it off, the tool page's
   fade included.
+- **New macOS installs use ⇧⌘Space** (Arcade's macOS shortcut family): ⌥⌘Space opens Finder's search window and
+  ⌃⌥Space switches input sources. A shortcut you chose is kept.
 
 ## [1.2.1] - 2026-12-11
 

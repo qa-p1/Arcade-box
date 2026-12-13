@@ -467,6 +467,7 @@ async fn register_and_listen(
                         continue;
                     }
                     eprintln!("Arcade Box shortcut: Activated, toggling the Island");
+                    crate::link::publish_shortcut_used();
                     let activation_token = event
                         .options()
                         .get("activation_token")

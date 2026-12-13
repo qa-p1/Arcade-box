@@ -58,6 +58,7 @@ mod island;
 mod job_notice;
 mod link;
 mod login;
+mod material;
 mod media_preview;
 pub mod memory;
 mod open_url;
@@ -186,6 +187,11 @@ pub(crate) fn later_on_main_thread(app: &tauri::AppHandle, task: impl FnOnce() +
     });
 }
 
+/// Settings at its About section (tray: Troubleshooting › About).
+pub(crate) fn open_about(app: &tauri::AppHandle) {
+    dashboard::open(app, Some("about"));
+}
+
 pub(crate) fn open_pipelines(app: &tauri::AppHandle) {
     dashboard::open(app, Some("pipelines"));
 }
@@ -307,7 +313,7 @@ pub fn run(args: Vec<String>) {
                     }
                 });
             // Existing macOS users keep 0.3's default (⇧⌘Space): it was never
-            // saved, so record it once; new installs get ⌃⌥Space.
+            // saved, so record it once; new installs get ⇧⌘Space too (shortcut_syntax::DEFAULT).
             #[cfg(target_os = "macos")]
             let saved_shortcut = saved_shortcut.or_else(|| {
                 runtime
@@ -350,7 +356,11 @@ pub fn run(args: Vec<String>) {
             // The Island's WebView is not created here: `island_window` builds
             // it on the first UI request, so a background start costs no WebView.
             let default_shortcut =
-                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+                shortcut_syntax::DEFAULT
+                    .parse::<Shortcut>()
+                    .unwrap_or_else(|_| {
+                        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
+                    });
             #[cfg(target_os = "linux")]
             if wayland_shortcut::is_wayland_session() {
                 let preferred = saved_shortcut
@@ -502,6 +512,8 @@ pub fn run(args: Vec<String>) {
             profile_motion,
             island::hide_island,
             island::island_ready,
+            island::island_first_frame,
+            material::system_material,
             ui_check_report,
             set_island_input_region,
             island::set_surface_mode

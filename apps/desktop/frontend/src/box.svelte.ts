@@ -23,6 +23,21 @@ import * as Format from './design/format';
 export const LENS_OWNED_TOOLS = ['arcade.screen.screenshot', 'arcade.screen.qr', 'arcade.screen.ocr', 'arcade.screen.color', 'arcade.screen.pin', 'arcade.screen.ruler'];
 
 /** The dashboard's pages, as the tray, CLI and Link name them (dashboard.rs PAGES). */
+/** The card after an update (shown once per minor version). */
+const WHATS_NEW = {
+  minor: '1.3',
+  points: [
+    'Search learns the tools you pick, and you can give a tool an alias.',
+    'Screen tools open Arcade Lens and Clipboard History opens Arcade Clipboard when they are installed.',
+    'Box tools show up in Arcade Find.',
+    'A finished job can be dragged out, pinned, sent to Shelf or opened in Look.',
+  ],
+} as const;
+
+function minorVersion(version: string): string {
+  return version.split('.').slice(0, 2).join('.');
+}
+
 const DASHBOARD_PAGES = ['all', 'favorites', 'recent', 'jobs', 'pipelines', 'plugins', 'engines', 'settings'] as const;
 
 export function createBox() {
@@ -144,6 +159,8 @@ export function createBox() {
   let aliasSaving = $state(false);
   let onboardingReady = $state(false);
   let onboardingVisible = $state(false);
+  // What's new: shown once on the dashboard after an update to a new minor version; a fresh install skips it.
+  let whatsNewVisible = $state(false);
   let onboardingComplete = $state(false);
   let shortcutInfo = $state<ShortcutStatus | null>(null);
   let themeMode = $state<'system' | 'light' | 'dark'>('system');
@@ -587,6 +604,9 @@ export function createBox() {
       applyTheme(themeMode);
       onboardingReady = true;
       onboardingVisible = hasDesktopBridge() && !onboardingComplete && surface === 'island';
+      if (surface === 'dashboard' && onboardingComplete && WHATS_NEW.minor === minorVersion(__BOX_VERSION__)) {
+        void getPreference('whats_new_seen').then((seen) => { whatsNewVisible = seen !== WHATS_NEW.minor; }).catch(() => {});
+      }
       catalogError = '';
       // Optional providers and desktop portals must not hold up search or onboarding.
       void listProviders().then((items) => { providers = items; providersLoaded = true; providerError = ''; })
@@ -653,9 +673,9 @@ export function createBox() {
     return status?.triggerDescription || status?.trigger_description || '';
   }
 
-  // STANDARD §10: the same chord on every OS (⌃⌥Space on macOS).
+  // Arcade's macOS family (Link 1.4): ⇧⌘Space on macOS, where ⌥⌘Space is Finder's search; ⌃⌥Space elsewhere.
   function defaultShortcutForPlatform(): string {
-    return 'Ctrl+Alt+Space';
+    return /Mac/.test(navigator.platform || navigator.userAgent) ? 'Shift+Super+Space' : 'Ctrl+Alt+Space';
   }
 
   function acceptShortcutStatus(status: ShortcutStatus): void {
@@ -674,6 +694,13 @@ export function createBox() {
     void tick().then(() => searchInput?.focus());
     await setPreference('onboarding_complete', 'true').catch(() => {});
     onboardingComplete = true;
+    // A new user has just been shown around: nothing is "new" to them.
+    await setPreference('whats_new_seen', minorVersion(__BOX_VERSION__)).catch(() => {});
+  }
+
+  async function dismissWhatsNew(): Promise<void> {
+    whatsNewVisible = false;
+    await setPreference('whats_new_seen', WHATS_NEW.minor).catch(() => {});
   }
 
   async function refreshContext(): Promise<void> {
@@ -849,6 +876,11 @@ export function createBox() {
 
   /** The dashboard's page, asked for by the tray, `--settings`, Link or the Island. */
   function showPage(page: string): void {
+    if (page === 'about') {
+      showPage('settings');
+      void tick().then(() => document.getElementById('settings-about')?.scrollIntoView({ block: 'start' }));
+      return;
+    }
     if (!DASHBOARD_PAGES.includes(page as CatalogMode)) return;
     catalogMode = page as CatalogMode;
     categoryFilter = 'All tools';
@@ -2163,6 +2195,9 @@ export function createBox() {
     get onboardingReady() { return onboardingReady; },
     set onboardingReady(value) { onboardingReady = value; },
     get onboardingVisible() { return onboardingVisible; },
+    get whatsNewVisible() { return whatsNewVisible; },
+    whatsNew: WHATS_NEW,
+    dismissWhatsNew,
     set onboardingVisible(value) { onboardingVisible = value; },
     get onboardingComplete() { return onboardingComplete; },
     set onboardingComplete(value) { onboardingComplete = value; },

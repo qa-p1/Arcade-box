@@ -204,6 +204,7 @@ pub(crate) fn register_native_shortcut(
                     .current;
                 if Some(*pressed) == active && event.state() == ShortcutState::Pressed {
                     toggle_island_app(handle);
+                    crate::link::publish_shortcut_used();
                 }
             })
             .build(),

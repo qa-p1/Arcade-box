@@ -187,7 +187,7 @@ export async function watchJobUpdates(handler: (job: JobSnapshot) => void): Prom
   return listen<JobSnapshot>('arcade://job-update', ({ payload }) => handler(payload));
 }
 
-export type PreferenceKey = 'onboarding_complete' | 'theme' | 'dashboard_page' | 'show_all_tools' | 'whats_new_seen';
+export type PreferenceKey = 'onboarding_complete' | 'theme' | 'dashboard_page' | 'show_all_tools' | 'whats_new_seen' | 'system_material';
 
 export async function getPreference(key: PreferenceKey): Promise<string | null> {
   requireDesktopRuntime();
@@ -508,7 +508,11 @@ export async function watchIslandFocus(handler: (focused: boolean) => void): Pro
  * yet (BR-2: the window is fitted to the card), so the page never reads it from the viewport. */
 export async function watchIslandShown(handler: (canvas: number | null) => void): Promise<() => void> {
   if (!isDesktopRuntime()) return () => {};
-  return listen<unknown>('arcade://island-shown', ({ payload }) => handler(typeof payload === 'number' && payload > 0 ? payload : null));
+  return listen<unknown>('arcade://island-shown', ({ payload }) => {
+    handler(typeof payload === 'number' && payload > 0 ? payload : null);
+    // PERF-3: the second animation frame after the show is the first one painted with the shown page.
+    requestAnimationFrame(() => requestAnimationFrame(() => void invoke('island_first_frame').catch(() => {})));
+  });
 }
 
 /** Another Arcade app opened the Island with its input ("More in Arcade Box…"). */
@@ -721,4 +725,11 @@ export async function watchFileDrops(onOver: (over: boolean) => void, onDrop: (i
   const over = await listen<boolean>('arcade://drag-over', ({ payload }) => onOver(Boolean(payload)));
   const dropped = await listen<DroppedItems>('arcade://files-dropped', ({ payload }) => onDrop(payload));
   return () => { over(); dropped(); };
+}
+
+/** Windows 11's Mica behind the Dashboard sidebar: whether it is offered, switched on, and on in this window. */
+export interface SystemMaterial { supported: boolean; enabled: boolean; active: boolean }
+export async function systemMaterial(): Promise<SystemMaterial> {
+  if (!isDesktopRuntime()) return { supported: false, enabled: false, active: false };
+  return invoke<SystemMaterial>('system_material');
 }
