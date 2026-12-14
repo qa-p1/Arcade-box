@@ -209,6 +209,49 @@ export async function setShortcut(trigger: string): Promise<ShortcutStatus> {
   return invoke<ShortcutStatus>('set_shortcut', { trigger });
 }
 
+/** The one conflict the recorder shows (Link 1.4): another Arcade app's key, a system shortcut, or a held chord. */
+export type ShortcutConflictInfo = {
+  kind: 'arcade' | 'system' | 'held';
+  message: string;
+  canOverwrite: boolean;
+  overwriteLabel: string;
+  ownerApp: string | null;
+  ownerShortcut: string | null;
+};
+
+export async function checkShortcutConflict(accelerator: string): Promise<ShortcutConflictInfo | null> {
+  if (!isDesktopRuntime()) return null;
+  return invoke<ShortcutConflictInfo | null>('check_shortcut_conflict', { accelerator });
+}
+
+/** "Take it from <App>": the running peer clears its binding, or this rejects with why it didn't. */
+export async function releaseShortcutOwner(appId: string, shortcutId: string): Promise<void> {
+  requireDesktopRuntime();
+  await invoke('release_shortcut_owner', { appId, shortcutId });
+}
+
+export type ShortcutRecordEvent = { kind: 'held' | 'chord' | 'invalid' | 'cancel' | 'clear'; value: string | null };
+
+/** Windows: Link's hook records the next chord (Win combinations, Print). False elsewhere: read key events. */
+export async function startShortcutRecording(
+  onEvent: (event: ShortcutRecordEvent) => void,
+): Promise<{ hooked: boolean; stop: () => void }> {
+  if (!isDesktopRuntime()) return { hooked: false, stop: () => {} };
+  const unlisten = await listen<ShortcutRecordEvent>('arcade://shortcut-record', ({ payload }) => onEvent(payload));
+  const hooked = await invoke<boolean>('start_shortcut_recording').catch(() => false);
+  if (!hooked) {
+    unlisten();
+    return { hooked: false, stop: () => {} };
+  }
+  return {
+    hooked: true,
+    stop: () => {
+      unlisten();
+      void invoke('stop_shortcut_recording').catch(() => undefined);
+    },
+  };
+}
+
 export async function watchShortcutStatus(handler: (status: ShortcutStatus) => void): Promise<() => void> {
   if (!isDesktopRuntime()) return () => {};
   return listen<ShortcutStatus>('arcade://shortcut-status', ({ payload }) => handler(payload));

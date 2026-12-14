@@ -37,6 +37,15 @@ pub fn canonical_trigger(saved: &str) -> Result<String, String> {
     accelerator::normalize(&chord).map_err(|error| error.to_string())
 }
 
+/// A saved shortcut, canonical; blank is a cleared one (SPEC 8.5: another
+/// app took the chord, or Backspace in Settings), which registers nothing.
+pub fn saved_trigger(saved: &str) -> Result<String, String> {
+    if saved.trim().is_empty() {
+        return Ok(String::new());
+    }
+    canonical_trigger(saved)
+}
+
 /// The canonical chord as the portal's trigger.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn xdg_trigger(chord: &str) -> Result<String, String> {
@@ -131,6 +140,18 @@ fn keysym(key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_blank_saved_shortcut_is_a_cleared_one() {
+        assert_eq!(saved_trigger("").as_deref(), Ok(""));
+        assert_eq!(saved_trigger("  ").as_deref(), Ok(""));
+        assert_eq!(
+            saved_trigger("CTRL+ALT+space").as_deref(),
+            Ok("Ctrl+Alt+Space")
+        );
+        assert!(saved_trigger("Ctrl++").is_err());
+    }
+
     use super::*;
 
     fn keys() -> Vec<String> {

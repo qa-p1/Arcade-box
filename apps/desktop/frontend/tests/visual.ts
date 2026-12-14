@@ -151,6 +151,9 @@ mockIPC((command, args) => {
     case 'set_surface_mode': case 'set_preference': case 'set_favorite': case 'hide_island': case 'dashboard_ready': case 'open_dashboard': case 'open_tool_in_island': return;
     case 'overlap_state': return { lensCapture: false, lensActions: false, clipboardPick: false };
     case 'shortcut_owner': case 'save_folder': return null;
+    case 'check_shortcut_conflict': return null;
+    case 'start_shortcut_recording': return false;
+    case 'stop_shortcut_recording': case 'release_shortcut_owner': return;
     case 'login_item': return { available: true, enabled: true, reason: null };
     case 'about_info': return { version: '0.4.0', channel: 'stable', updatesByTools: true, dataFolder: '/home/you/.local/share/arcade/box' };
     case 'clipboard_history_status': return { enabled: false, retentionDays: 7, itemCount: 0, pinnedCount: 0, sourceApplicationAvailable: false, excludedApplications: [], message: '' };

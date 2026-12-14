@@ -40,6 +40,20 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 - **New macOS installs use ⇧⌘Space** (Arcade's macOS shortcut family): ⌥⌘Space opens Finder's search window and
   ⌃⌥Space switches input sources. A shortcut you chose is kept.
 
+### Fixed
+
+- **The shortcut recorder sees Super on Linux.** WebKitGTK reports the Super key but never marks it as held on the
+  next key, so Super+Alt+K was recorded as Alt+K. The recorder now remembers that Super is down.
+- **"Take it from Box" works.** Another app asking Box to give up its shortcut (an empty accelerator, Link 1.4) was
+  refused as invalid, so Box's key could never be taken. Box now clears it, registers nothing, keeps it cleared after a
+  restart and lists it with an empty accelerator.
+- **The shortcut recorder follows Link 1.4.** A key another Arcade app uses says "Arcade Control already uses
+  Ctrl+Alt+P." with **Take it from Control**; known system shortcuts and keys another program holds are named too.
+  Backspace clears the shortcut ("No shortcut"). On Windows the recorder uses Link's keyboard hook, so Win
+  combinations and Print can be picked. Box now uses Arcade Link 1.4's conflict check (`hotkeys`).
+- **Settings shows the saved key when the desktop can't register it** (no GlobalShortcuts portal), next to the
+  warning, instead of "No shortcut", and in Box's spelling (Ctrl Alt Space, not CTRL ALT space).
+
 ## [1.2.1] - 2026-12-11
 
 ### Changed

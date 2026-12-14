@@ -52,7 +52,7 @@ fn setting(runtime: &Arcade, key: &str, fallback: &str) -> String {
 }
 
 fn canonical_shortcut(value: &str) -> Result<String, LinkError> {
-    crate::shortcut_syntax::canonical_trigger(value)
+    crate::shortcut_syntax::saved_trigger(value)
         .map_err(|error| LinkError::denied(&format!("invalid global shortcut: {error}")))
 }
 

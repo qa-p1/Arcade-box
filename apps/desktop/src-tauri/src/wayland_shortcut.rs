@@ -166,6 +166,12 @@ impl WaylandShortcutController {
     ) {
         let message = message.into();
         eprintln!("Arcade Box shortcut status: state={state} message={message}");
+        let preferred = self
+            .preferred
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let trigger_description = shown_trigger(trigger_description, &preferred);
         let status = ShortcutStatus {
             backend: "xdg-desktop-portal",
             state,
@@ -178,6 +184,18 @@ impl WaylandShortcutController {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = status.clone();
         let _ = self.app.emit(STATUS_EVENT, status);
     }
+}
+
+/// The key Settings shows. Without a live trigger (no portal, or the desktop
+/// declined) it is still the saved key, beside the warning: "No shortcut" is
+/// only for a cleared one.
+fn shown_trigger(live: Option<String>, preferred: &str) -> Option<String> {
+    live.or_else(|| (!preferred.is_empty()).then(|| shown_key(preferred)))
+}
+
+/// The portal's trigger (`CTRL+ALT+space`) as Box shows keys (`Ctrl+Alt+Space`).
+fn shown_key(trigger: &str) -> String {
+    crate::shortcut_syntax::canonical_trigger(trigger).unwrap_or_else(|_| trigger.to_owned())
 }
 
 /// Start asynchronous Wayland registration and event handling.
@@ -254,6 +272,20 @@ async fn run_controller(
     loop {
         if let Err(error) = validate_trigger(&preferred_trigger) {
             controller.publish_status("invalid_trigger", error, None);
+            match updates.next().await {
+                Some(new_trigger) => preferred_trigger = new_trigger,
+                None => return,
+            }
+            continue;
+        }
+        if preferred_trigger.is_empty() {
+            // Cleared: no portal session and no Hyprland bind until a new key comes.
+            crate::hyprland::remove_global_binding();
+            controller.publish_status(
+                "cleared",
+                "No shortcut. Record one to open the Island from anywhere.",
+                None,
+            );
             match updates.next().await {
                 Some(new_trigger) => preferred_trigger = new_trigger,
                 None => return,
@@ -428,7 +460,7 @@ async fn register_and_listen(
     // as the fallback so compositor adapters can still install the binding.
     let portal_description = bound_shortcut.trigger_description().trim();
     let trigger_description = Some(if portal_description.is_empty() {
-        preferred_trigger.to_owned()
+        shown_key(preferred_trigger)
     } else {
         portal_description.to_owned()
     });
@@ -537,6 +569,21 @@ async fn register_and_listen(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn settings_shows_the_saved_key_until_it_is_cleared() {
+        assert_eq!(
+            super::shown_trigger(None, "CTRL+ALT+space").as_deref(),
+            Some("Ctrl+Alt+Space")
+        );
+        assert_eq!(super::shown_key("LOGO+ALT+k"), "Alt+Super+K");
+        assert_eq!(
+            super::shown_trigger(Some("Ctrl+Alt+Space".into()), "CTRL+ALT+space").as_deref(),
+            Some("Ctrl+Alt+Space")
+        );
+        assert_eq!(super::shown_trigger(None, ""), None);
+    }
+
     use super::*;
 
     fn method_error(name: &str) -> ashpd::Error {

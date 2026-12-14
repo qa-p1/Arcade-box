@@ -300,7 +300,7 @@ pub fn run(args: Vec<String>) {
             let saved_shortcut = runtime
                 .storage()
                 .setting("global_shortcut")?
-                .and_then(|saved| match shortcut_syntax::canonical_trigger(&saved) {
+                .and_then(|saved| match shortcut_syntax::saved_trigger(&saved) {
                     Ok(canonical) => {
                         if canonical != saved {
                             let _ = runtime.storage().set_setting("global_shortcut", &canonical);
@@ -363,13 +363,16 @@ pub fn run(args: Vec<String>) {
                     });
             #[cfg(target_os = "linux")]
             if wayland_shortcut::is_wayland_session() {
-                let preferred = saved_shortcut
-                    .as_deref()
-                    .and_then(|saved| shortcut_syntax::xdg_trigger(saved).ok())
-                    .unwrap_or_else(|| {
-                        shortcut_syntax::xdg_trigger(shortcut_syntax::DEFAULT)
-                            .expect("the default shortcut has a portal spelling")
-                    });
+                let preferred = match saved_shortcut.as_deref() {
+                    // Cleared: register nothing until a new key is recorded.
+                    Some("") => String::new(),
+                    saved => saved
+                        .and_then(|saved| shortcut_syntax::xdg_trigger(saved).ok())
+                        .unwrap_or_else(|| {
+                            shortcut_syntax::xdg_trigger(shortcut_syntax::DEFAULT)
+                                .expect("the default shortcut has a portal spelling")
+                        }),
+                };
                 let controller = wayland_shortcut::start(
                     app.handle().clone(),
                     preferred,
@@ -377,16 +380,12 @@ pub fn run(args: Vec<String>) {
                 );
                 app.manage(controller);
             } else {
-                let preferred = saved_shortcut
-                    .and_then(|shortcut| shortcut.parse::<Shortcut>().ok())
-                    .unwrap_or(default_shortcut);
+                let preferred = native_preference(saved_shortcut.as_deref(), default_shortcut);
                 app.manage(register_native_shortcut(app.handle(), preferred)?);
             }
             #[cfg(not(target_os = "linux"))]
             {
-                let preferred = saved_shortcut
-                    .and_then(|shortcut| shortcut.parse::<Shortcut>().ok())
-                    .unwrap_or(default_shortcut);
+                let preferred = native_preference(saved_shortcut.as_deref(), default_shortcut);
                 app.manage(register_native_shortcut(app.handle(), preferred)?);
             }
             link::start(app.handle());
@@ -470,6 +469,10 @@ pub fn run(args: Vec<String>) {
             paste_plain::paste_plain_text,
             commands::shortcut::shortcut_status,
             commands::shortcut::set_shortcut,
+            commands::shortcut::check_shortcut_conflict,
+            commands::shortcut::release_shortcut_owner,
+            commands::shortcut::start_shortcut_recording,
+            commands::shortcut::stop_shortcut_recording,
             commands::tools::list_jobs,
             commands::tools::start_job,
             commands::tools::preview_tool,

@@ -32,7 +32,7 @@ pub fn effective_shortcut(runtime: &Arcade) -> String {
         .ok()
         .flatten()
         .unwrap_or_else(|| crate::shortcut_syntax::DEFAULT.into());
-    crate::shortcut_syntax::canonical_trigger(&saved)
+    crate::shortcut_syntax::saved_trigger(&saved)
         .unwrap_or_else(|_| crate::shortcut_syntax::DEFAULT.into())
 }
 
@@ -370,8 +370,9 @@ impl Handler for BoxHandler {
         if id != "island" {
             return Err(LinkError::denied("unknown shortcut id"));
         }
-        let shortcut = arcade_link::accelerator::normalize(accelerator)
-            .map_err(|error| LinkError::denied(&error.to_string()))?;
+        // Link 1.4: an empty accelerator clears the binding ("Take it from Box").
+        let shortcut = crate::shortcut_syntax::saved_trigger(accelerator)
+            .map_err(|error| LinkError::denied(&error))?;
         let _change = HUB_SETTINGS_CHANGE
             .lock()
             .unwrap_or_else(|e| e.into_inner());

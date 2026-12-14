@@ -87,7 +87,7 @@
     const status = await setShortcut(chord);
     box.acceptShortcutStatus(status);
     const state = status.state.toLowerCase();
-    if (!['registered', 'starting', 'checking', 'updating'].includes(state)) throw new Error(status.message);
+    if (!['registered', 'cleared', 'starting', 'checking', 'updating'].includes(state)) throw new Error(status.message);
   }
   async function owners(chord: string): Promise<string[]> {
     const owner = await shortcutOwner(chord);
@@ -157,9 +157,9 @@
     <div class="row stacked">
       <div class="shortcut-head">
         <span class="row-main"><span class="row-title">Show or hide the Island</span><span class="row-sub">Works from any app.</span></span>
-        <ShortcutRecorder value={shortcut} label="Show or hide the Island" defaultValue={box.defaultShortcutForPlatform()} conflictsFor={owners} onApply={applyShortcut} />
+        <ShortcutRecorder value={shortcut} label="Show or hide the Island" defaultValue={box.defaultShortcutForPlatform()} allowEmpty conflictsFor={owners} onApply={applyShortcut} />
       </div>
-      {#if box.shortcutInfo && shortcutState !== 'registered'}<p class="status-warning">{box.shortcutInfo.message}</p>{/if}
+      {#if box.shortcutInfo && shortcutState !== 'registered' && shortcutState !== 'cleared'}<p class="status-warning">{box.shortcutInfo.message}</p>{/if}
       {#if box.shortcutInfo?.backend.toLowerCase().includes('portal') || box.shortcutInfo?.backend.toLowerCase().includes('wayland')}<p class="row-sub">Your desktop may ask to allow the shortcut the first time.</p>{/if}
     </div>
   </div>

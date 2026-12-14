@@ -16,11 +16,33 @@ const ALIASES: Record<string, string> = {
   ...Object.fromEntries(Object.entries(KEY_SYMBOLS).map(([name, symbol]) => [symbol, name.toLowerCase()])),
 };
 
+/** The Super (Windows, Command) key itself, as each engine names it: WebKitGTK says "Super" with code "OSLeft". */
+function isSuperKey(event: KeyboardEvent): boolean {
+  return ['Meta', 'OS', 'Super', 'Hyper'].includes(event.key) || /^(Meta|OS)(Left|Right)$/.test(event.code);
+}
+
+// WebKitGTK (Box on Linux) sends Super's own keydown but never sets metaKey on the keys pressed with it, so
+// Super+Alt+K would record as Alt+K. Track the key ourselves; a lost keyup (the desktop took Super+L) clears on blur.
+let superHeld = false;
+if (typeof window !== 'undefined') {
+  const track = (event: KeyboardEvent) => {
+    if (isSuperKey(event)) superHeld = event.type === 'keydown';
+  };
+  window.addEventListener('keydown', track, true);
+  window.addEventListener('keyup', track, true);
+  window.addEventListener('blur', () => { superHeld = false; });
+}
+
+/** No modifier is held, Super included (Backspace alone clears, Escape alone cancels). */
+export function isPlainKey(event: KeyboardEvent): boolean {
+  return !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && !superHeld;
+}
+
 /** The chord a key press makes, or null while only modifiers are down. */
 export function chordFromEvent(event: KeyboardEvent): string | null {
-  if (['Control', 'Alt', 'Shift', 'Meta', 'OS', 'AltGraph'].includes(event.key)) return null;
+  if (['Control', 'Alt', 'Shift', 'AltGraph'].includes(event.key) || isSuperKey(event)) return null;
   const key = event.code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '') || event.key;
-  const held = [event.ctrlKey, event.altKey, event.shiftKey, event.metaKey];
+  const held = [event.ctrlKey, event.altKey, event.shiftKey, event.metaKey || superHeld];
   return [...MODIFIERS.filter((_, i) => held[i]), key].join('+');
 }
 
