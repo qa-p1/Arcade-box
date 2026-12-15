@@ -4,6 +4,8 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
 ### Added
 
 - **Sounds.** A job that takes a moment is heard starting, each finished step of a batch ticks, and it ends with a
