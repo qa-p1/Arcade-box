@@ -311,7 +311,7 @@
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
       "repository": "https://github.com/qa-p1/Arcade-link",
-      "source": "git+https://github.com/qa-p1/Arcade-Link?rev=31a6718df2bb62515ae2562659d3d698c4a19ab9#31a6718df2bb62515ae2562659d3d698c4a19ab9",
+      "source": "git+https://github.com/qa-p1/Arcade-Link?tag=v1.4.0#365e60f4f9e4fb6a046da6a5ae6cb6cf3349a204",
       "checksum": null
     },
     {

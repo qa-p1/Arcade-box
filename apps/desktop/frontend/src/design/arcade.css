@@ -43,6 +43,8 @@
   --fs-caption: 11.5px; --lh-caption: 16px; --fw-caption: 500;
   --fs-mono: 12px; --lh-mono: 18px; --fw-mono: 400;
   --fs-launcher: 18px; --lh-launcher: 24px; --fw-launcher: 400;
+  --fs-overlay: 15px; --lh-overlay: 20px; --fw-overlay: 400;
+  --fs-overlay-sub: 14px; --lh-overlay-sub: 18px; --fw-overlay-sub: 400;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;
   --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px; --sp-14: 14px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-32: 32px; --sp-40: 40px; --sp-48: 48px;
   --radius-xs: 5px; --radius-sm: 7px; --radius-md: 10px; --radius-lg: 12px; --radius-tile-sm: 7px; --radius-tile: 9px; --radius-tile-lg: 13px; --radius-pill: 999px;
@@ -53,7 +55,12 @@
   --focus-ring: 2px; --focus-offset: 2px; --selection-bar: 2px;
   --icon: 16px; --icon-sm: 15px; --icon-tile: 18px; --icon-tile-lg: 26px; --icon-stroke: 1.5;
   --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 260ms; --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Motion spec v2 (STANDARD.md §4.1). */
+  --dur-overlay-in: 160ms; --dur-overlay-out: 100ms; --dur-popover-in: 140ms; --dur-press: 120ms; --dur-hover-in: 80ms; --dur-spring: 200ms; --dur-keyboard: 0ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --scale-overlay-from: 0.97; --scale-popover-from: 0.96; --scale-press: 0.97;
 }
+@media (prefers-reduced-motion: reduce) { :root { --dur-overlay-in: 0ms; --dur-overlay-out: 0ms; --dur-popover-in: 0ms; --dur-press: 0ms; --dur-hover-in: 0ms; --dur-spring: 0ms; --dur-keyboard: 0ms; } }
+html[data-motion="reduced"] { --dur-overlay-in: 0ms; --dur-overlay-out: 0ms; --dur-popover-in: 0ms; --dur-press: 0ms; --dur-hover-in: 0ms; --dur-spring: 0ms; --dur-keyboard: 0ms; }
 html[data-theme="dark"] {
   --bg: #111317;
   --panel: #16181d;
@@ -112,6 +119,13 @@ html[data-theme="dark"] {
     --accent: #5fd08f; --accent-text: #0b0d10; --accent-soft: #1d312a; --accent-ink: #5fd08f;
   }
 }
+/* More contrast (Link 1.4): data-contrast="more", or the system's prefers-contrast: more unless the app sets
+   data-contrast="standard". Neutrals derived in OKLCH from the standard ones (tokens.json contrast.more). */
+html[data-contrast="more"] { --text: #06080d; --muted: #49505b; --faint: #656c75; --line: #c3c5c9; --line-strong: #85898e; }
+html[data-theme="dark"][data-contrast="more"] { --text: #f3f5f9; --muted: #a2aab5; --faint: #828894; --line: #3a3e46; --line-strong: #656b76; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]):not([data-theme="dark"])[data-contrast="more"] { --text: #f3f5f9; --muted: #a2aab5; --faint: #828894; --line: #3a3e46; --line-strong: #656b76; } }
+@media (prefers-contrast: more) { html:not([data-contrast]) { --text: #06080d; --muted: #49505b; --faint: #656c75; --line: #c3c5c9; --line-strong: #85898e; } html[data-theme="dark"]:not([data-contrast]) { --text: #f3f5f9; --muted: #a2aab5; --faint: #828894; --line: #3a3e46; --line-strong: #656b76; } }
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) { html:not([data-theme="light"]):not([data-theme="dark"]):not([data-contrast]) { --text: #f3f5f9; --muted: #a2aab5; --faint: #828894; --line: #3a3e46; --line-strong: #656b76; } }
 
 /* App accents */
 [data-app="arcade.tools"] { --accent: #16884b; --accent-text: #ffffff; --accent-soft: #e3f1e9; --accent-ink: #167b46; }
@@ -138,6 +152,9 @@ html[data-theme="dark"][data-app="arcade.shelf"], html[data-theme="dark"] [data-
 [data-app="arcade.find"] { --accent: #517e0e; --accent-text: #ffffff; --accent-soft: #eaf0e2; --accent-ink: #4d780f; }
 html[data-theme="dark"][data-app="arcade.find"], html[data-theme="dark"] [data-app="arcade.find"] { --accent: #84cc16; --accent-text: #0b0d10; --accent-soft: #233117; --accent-ink: #84cc16; }
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]):not([data-theme="dark"])[data-app="arcade.find"], html:not([data-theme="light"]):not([data-theme="dark"]) [data-app="arcade.find"] { --accent: #84cc16; --accent-text: #0b0d10; --accent-soft: #233117; --accent-ink: #84cc16; } }
+[data-app="arcade.control"] { --accent: #c2410c; --accent-text: #ffffff; --accent-soft: #f8e8e2; --accent-ink: #bd400d; }
+html[data-theme="dark"][data-app="arcade.control"], html[data-theme="dark"] [data-app="arcade.control"] { --accent: #fb923c; --accent-text: #0b0d10; --accent-soft: #36271d; --accent-ink: #fb923c; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]):not([data-theme="dark"])[data-app="arcade.control"], html:not([data-theme="light"]):not([data-theme="dark"]) [data-app="arcade.control"] { --accent: #fb923c; --accent-text: #0b0d10; --accent-soft: #36271d; --accent-ink: #fb923c; } }
 
 /* Arcade kit components (STANDARD.md §5-7). Lifted from Arcade Tools 0.3.8's
    style.css and moved onto the tokens above. Only var() values here: the
