@@ -58,6 +58,7 @@ mod island;
 mod job_notice;
 mod link;
 mod login;
+mod material;
 mod media_preview;
 pub mod memory;
 mod open_url;
@@ -186,6 +187,11 @@ pub(crate) fn later_on_main_thread(app: &tauri::AppHandle, task: impl FnOnce() +
     });
 }
 
+/// Settings at its About section (tray: Troubleshooting › About).
+pub(crate) fn open_about(app: &tauri::AppHandle) {
+    dashboard::open(app, Some("about"));
+}
+
 pub(crate) fn open_pipelines(app: &tauri::AppHandle) {
     dashboard::open(app, Some("pipelines"));
 }
@@ -294,7 +300,7 @@ pub fn run(args: Vec<String>) {
             let saved_shortcut = runtime
                 .storage()
                 .setting("global_shortcut")?
-                .and_then(|saved| match shortcut_syntax::canonical_trigger(&saved) {
+                .and_then(|saved| match shortcut_syntax::saved_trigger(&saved) {
                     Ok(canonical) => {
                         if canonical != saved {
                             let _ = runtime.storage().set_setting("global_shortcut", &canonical);
@@ -307,7 +313,7 @@ pub fn run(args: Vec<String>) {
                     }
                 });
             // Existing macOS users keep 0.3's default (⇧⌘Space): it was never
-            // saved, so record it once; new installs get ⌃⌥Space.
+            // saved, so record it once; new installs get ⇧⌘Space too (shortcut_syntax::DEFAULT).
             #[cfg(target_os = "macos")]
             let saved_shortcut = saved_shortcut.or_else(|| {
                 runtime
@@ -350,16 +356,23 @@ pub fn run(args: Vec<String>) {
             // The Island's WebView is not created here: `island_window` builds
             // it on the first UI request, so a background start costs no WebView.
             let default_shortcut =
-                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+                shortcut_syntax::DEFAULT
+                    .parse::<Shortcut>()
+                    .unwrap_or_else(|_| {
+                        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
+                    });
             #[cfg(target_os = "linux")]
             if wayland_shortcut::is_wayland_session() {
-                let preferred = saved_shortcut
-                    .as_deref()
-                    .and_then(|saved| shortcut_syntax::xdg_trigger(saved).ok())
-                    .unwrap_or_else(|| {
-                        shortcut_syntax::xdg_trigger(shortcut_syntax::DEFAULT)
-                            .expect("the default shortcut has a portal spelling")
-                    });
+                let preferred = match saved_shortcut.as_deref() {
+                    // Cleared: register nothing until a new key is recorded.
+                    Some("") => String::new(),
+                    saved => saved
+                        .and_then(|saved| shortcut_syntax::xdg_trigger(saved).ok())
+                        .unwrap_or_else(|| {
+                            shortcut_syntax::xdg_trigger(shortcut_syntax::DEFAULT)
+                                .expect("the default shortcut has a portal spelling")
+                        }),
+                };
                 let controller = wayland_shortcut::start(
                     app.handle().clone(),
                     preferred,
@@ -367,16 +380,12 @@ pub fn run(args: Vec<String>) {
                 );
                 app.manage(controller);
             } else {
-                let preferred = saved_shortcut
-                    .and_then(|shortcut| shortcut.parse::<Shortcut>().ok())
-                    .unwrap_or(default_shortcut);
+                let preferred = native_preference(saved_shortcut.as_deref(), default_shortcut);
                 app.manage(register_native_shortcut(app.handle(), preferred)?);
             }
             #[cfg(not(target_os = "linux"))]
             {
-                let preferred = saved_shortcut
-                    .and_then(|shortcut| shortcut.parse::<Shortcut>().ok())
-                    .unwrap_or(default_shortcut);
+                let preferred = native_preference(saved_shortcut.as_deref(), default_shortcut);
                 app.manage(register_native_shortcut(app.handle(), preferred)?);
             }
             link::start(app.handle());
@@ -417,6 +426,9 @@ pub fn run(args: Vec<String>) {
             link::pick_peer_clipboard,
             commands::tools::list_tools,
             commands::tools::search_tools,
+            commands::tools::record_tool_pick,
+            commands::tools::frequent_tools,
+            commands::tools::clear_search_learning,
             commands::plugins::choose_plugin_package,
             commands::plugins::preview_plugin,
             commands::plugins::list_plugins,
@@ -435,6 +447,7 @@ pub fn run(args: Vec<String>) {
             commands::tools::list_favorites,
             commands::tools::set_favorite,
             commands::tools::set_alias,
+            commands::tools::aliased_tools,
             commands::tools::get_preference,
             commands::tools::set_preference,
             clipboard_history::clipboard_history_status,
@@ -456,6 +469,10 @@ pub fn run(args: Vec<String>) {
             paste_plain::paste_plain_text,
             commands::shortcut::shortcut_status,
             commands::shortcut::set_shortcut,
+            commands::shortcut::check_shortcut_conflict,
+            commands::shortcut::release_shortcut_owner,
+            commands::shortcut::start_shortcut_recording,
+            commands::shortcut::stop_shortcut_recording,
             commands::tools::list_jobs,
             commands::tools::start_job,
             commands::tools::preview_tool,
@@ -498,6 +515,8 @@ pub fn run(args: Vec<String>) {
             profile_motion,
             island::hide_island,
             island::island_ready,
+            island::island_first_frame,
+            material::system_material,
             ui_check_report,
             set_island_input_region,
             island::set_surface_mode

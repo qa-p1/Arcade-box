@@ -28,6 +28,33 @@ pub(crate) fn search_tools(
         .collect()
 }
 
+/// You opened a tool from the search results: remember it for these words (search learns your picks).
+#[tauri::command(async)]
+pub(crate) fn record_tool_pick(
+    query: String,
+    tool_id: String,
+    runtime: tauri::State<'_, Arc<Arcade>>,
+) -> Result<(), String> {
+    runtime
+        .record_pick(&query, &tool_id)
+        .map_err(|error| error.to_string())
+}
+
+/// The tools you use most, most frecent first (the empty Island's "Frequently used").
+#[tauri::command(async)]
+pub(crate) fn frequent_tools(runtime: tauri::State<'_, Arc<Arcade>>) -> Vec<String> {
+    runtime.frequent_tools(8)
+}
+
+/// Forget what search learned from your picks and runs. Favorites, history and aliases stay.
+#[tauri::command(async)]
+pub(crate) fn clear_search_learning(runtime: tauri::State<'_, Arc<Arcade>>) -> Result<(), String> {
+    runtime
+        .storage()
+        .clear_learning()
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command(async)]
 pub(crate) fn get_history(
     runtime: tauri::State<'_, Arc<Arcade>>,
@@ -81,6 +108,19 @@ pub(crate) fn set_alias(
         .map_err(|error| error.to_string())
 }
 
+/// The tools that have a custom alias (the browse view keeps them).
+#[tauri::command(async)]
+pub(crate) fn aliased_tools(runtime: tauri::State<'_, Arc<Arcade>>) -> Result<Vec<String>, String> {
+    let mut tools: Vec<String> = runtime
+        .storage()
+        .aliases_by_tool()
+        .map_err(|error| error.to_string())?
+        .into_keys()
+        .collect();
+    tools.sort();
+    Ok(tools)
+}
+
 #[tauri::command(async)]
 pub(crate) fn get_preference(
     key: String,
@@ -88,7 +128,12 @@ pub(crate) fn get_preference(
 ) -> Result<Option<String>, String> {
     if !matches!(
         key.as_str(),
-        "onboarding_complete" | "theme" | "dashboard_page"
+        "onboarding_complete"
+            | "theme"
+            | "dashboard_page"
+            | "show_all_tools"
+            | "whats_new_seen"
+            | "system_material"
     ) {
         return Err("Unknown preference".into());
     }
@@ -110,6 +155,18 @@ pub(crate) fn set_preference(
         "theme" => matches!(value.as_str(), "system" | "light" | "dark"),
         // The dashboard reopens on the page you left it on.
         "dashboard_page" => crate::dashboard::PAGES.contains(&value.as_str()),
+        // Browse lists every tool, specialist and handed-off ones too.
+        "show_all_tools" => matches!(value.as_str(), "true" | "false"),
+        // Windows 11's Mica behind the Dashboard sidebar (material.rs).
+        "system_material" => matches!(value.as_str(), "true" | "false"),
+        // The minor version whose "What's new" card was dismissed (e.g. "1.3").
+        "whats_new_seen" => {
+            value.len() <= 16
+                && value.split('.').count() == 2
+                && value
+                    .split('.')
+                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        }
         _ => false,
     };
     if !valid {

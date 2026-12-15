@@ -84,6 +84,9 @@ pub(crate) fn prepare_recovery_tray<M: tauri::Manager<tauri::Wry>>(
     let pipelines = MenuItem::with_id(app, "open-pipelines", "Open flows", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let restart_item = MenuItem::with_id(app, "restart", "Restart Arcade Box", true, None::<&str>)?;
+    let about = MenuItem::with_id(app, "about", "About Arcade Box", true, None::<&str>)?;
+    let troubleshooting =
+        tauri::menu::Submenu::with_items(app, "Troubleshooting", true, &[&restart_item, &about])?;
     let quit = MenuItem::with_id(app, "quit", "Quit Arcade Box", true, None::<&str>)?;
     let separator = tauri::menu::PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
@@ -93,8 +96,8 @@ pub(crate) fn prepare_recovery_tray<M: tauri::Manager<tauri::Wry>>(
             &dashboard,
             &pipelines,
             &settings,
+            &troubleshooting,
             &separator,
-            &restart_item,
             &quit,
         ],
     )?;
@@ -203,8 +206,16 @@ pub(crate) mod linux_tray {
                 item("Open dashboard", super::open_dashboard),
                 item("Open flows", super::open_pipelines),
                 item("Settings", super::open_settings),
+                ksni::menu::SubMenu {
+                    label: "Troubleshooting".into(),
+                    submenu: vec![
+                        item("Restart Arcade Box", super::restart),
+                        item("About Arcade Box", super::open_about),
+                    ],
+                    ..Default::default()
+                }
+                .into(),
                 ksni::MenuItem::Separator,
-                item("Restart Arcade Box", super::restart),
                 item("Quit Arcade Box", quit),
             ]
         }
@@ -295,6 +306,7 @@ pub(crate) fn set_native_tray(app: &tauri::AppHandle, state: arcade_link::trayho
                             "open-pipelines" => open_pipelines(app),
                             "settings" => open_settings(app),
                             "restart" => restart(app),
+                            "about" => crate::open_about(app),
                             "quit" => app.exit(0),
                             _ => {}
                         })

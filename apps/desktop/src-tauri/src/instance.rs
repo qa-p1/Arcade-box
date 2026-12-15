@@ -128,6 +128,21 @@ pub fn print_status() {
                 "off"
             }
         });
+    // PERF-3: the running Box's first-frame stats; null when it isn't running or doesn't answer in time.
+    let first_frame_ms = running
+        .as_ref()
+        .and_then(|_| {
+            arcade_link::Client::connect_with(
+                &locations,
+                installer::ME,
+                &me,
+                std::time::Duration::from_millis(500),
+            )
+            .ok()
+        })
+        .and_then(|mut client| client.status().ok())
+        .and_then(|reply| reply.pointer("/status/firstFrameMs").cloned())
+        .unwrap_or(serde_json::Value::Null);
     println!(
         "{}",
         serde_json::json!({
@@ -136,6 +151,7 @@ pub fn print_status() {
             "running": running.is_some(),
             "runningVersion": running,
             "link": link,
+            "firstFrameMs": first_frame_ms,
         })
     );
 }

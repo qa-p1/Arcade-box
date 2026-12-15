@@ -3,11 +3,12 @@
   import Icon from '../lib/Icon.svelte';
   import { chordParts } from '../lib/chords';
   import { privacyLabel } from '../lib/tool-utils';
+  import { highlightSegments } from '../lib/search-highlight';
   import boxGlyph from '../design/glyphs/arcade.box.svg';
   import { useBox } from '../box.svelte';
 
   const box = useBox();
-  const groupLabels = { dropped: 'For what you dropped', clipboard: 'From your clipboard', favorite: 'Favorites', recent: 'Recent' } as const;
+  const groupLabels = { dropped: 'For what you dropped', clipboard: 'From your clipboard', favorite: 'Favorites', recent: 'Frequently used' } as const;
   const shortcut = $derived(box.shortcutInfo?.triggerDescription || box.shortcutInfo?.trigger_description || '');
 </script>
 {#if box.pendingLink}
@@ -69,11 +70,11 @@
             role="option"
             class="overlay-row two-line"
             aria-selected={index === box.selectedIndex}
-            onclick={() => box.openTool(tool)}
+            onclick={() => box.openRunnableResult(index)}
             onpointermove={(event) => box.hoverRow(event, index)}
           >
             <span class="glyph-tile sm"><Icon name={box.iconForCategory(tool.category)} size={14} /></span>
-            <span class="row-main"><span class="row-title"><span class="ellipsis">{tool.name}</span>{#if privacyLabel(tool.privacyClass) !== 'LOCAL'}<span class="badge warn">online</span>{/if}</span><span class="row-sub ellipsis">{tool.description}</span></span>
+            <span class="row-main"><span class="row-title"><span class="ellipsis">{#each highlightSegments(tool.name, box.query) as part, i (i)}{#if part.match}<mark class="hit">{part.text}</mark>{:else}{part.text}{/if}{/each}</span>{#if privacyLabel(tool.privacyClass) !== 'LOCAL'}<span class="badge warn">online</span>{/if}</span><span class="row-sub clamp-2">{#each highlightSegments(tool.description, box.query) as part, i (i)}{#if part.match}<mark class="hit">{part.text}</mark>{:else}{part.text}{/if}{/each}</span></span>
             {#if index === box.selectedIndex}<kbd class="key-chip" aria-hidden="true">↵</kbd>{/if}
           </button>
           <button type="button" class="btn ghost icon-only sm favorite" class:on={box.isFavorite(tool.id)} tabindex="-1" aria-hidden="true" aria-label={box.isFavorite(tool.id) ? `Remove ${tool.name} from favorites` : `Add ${tool.name} to favorites`} aria-pressed={box.isFavorite(tool.id)} title={box.isFavorite(tool.id) ? 'Remove from favorites' : 'Add to favorites'} onclick={(event) => void box.toggleFavorite(tool, event)}><Icon name="star" size={14} /></button>
@@ -119,6 +120,13 @@
   .overlay-row .row-main { display: grid; min-width: 0; }
   .overlay-row .row-title { min-width: 0; }
   .result-row .overlay-row { padding-right: 76px; }
+  /* Every result row is the same height, room for the name and two lines of description, so the arrow keys and
+     scrolling move by an even step whatever a tool's description says. */
+  .result-row .overlay-row.two-line { height: 66px; min-height: 66px; padding-block: var(--sp-6); }
+  .clamp-2 { line-height: var(--lh-caption); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
+  /* The letters the search matched: accent ink, no box, so the row reads the same with or without a query. */
+  .hit { padding: 0; border-radius: 0; background: none; color: var(--accent-ink); font-weight: inherit; }
+  .row-sub .hit { color: var(--text); }
   .result-row .key-chip { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); }
   .favorite { position: absolute; top: 50%; right: var(--sp-8); transform: translateY(-50%); opacity: 0; }
   .result-row:hover .favorite, .favorite:focus-visible, .favorite.on { opacity: 1; }

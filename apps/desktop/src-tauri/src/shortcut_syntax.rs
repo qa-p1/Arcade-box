@@ -9,8 +9,12 @@
 
 use arcade_link::accelerator;
 
-/// The default chord on every OS (STANDARD §10: ⌃⌥Space on macOS too).
+/// The default chord: ⌃⌥Space on Windows and Linux. On macOS ⇧⌘Space (Arcade's macOS family, Link 1.4
+/// SHORTCUTS.md): Option+Command+Space opens Finder's search window and ⌃⌥Space switches input sources.
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT: &str = "Ctrl+Alt+Space";
+#[cfg(target_os = "macos")]
+pub const DEFAULT: &str = "Shift+Super+Space";
 /// macOS's default before 0.4.0 (⇧⌘Space), which existing users keep.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const MACOS_PREVIOUS_DEFAULT: &str = "Shift+Super+Space";
@@ -31,6 +35,15 @@ pub fn canonical_trigger(saved: &str) -> Result<String, String> {
         .collect::<Vec<_>>()
         .join("+");
     accelerator::normalize(&chord).map_err(|error| error.to_string())
+}
+
+/// A saved shortcut, canonical; blank is a cleared one (SPEC 8.5: another
+/// app took the chord, or Backspace in Settings), which registers nothing.
+pub fn saved_trigger(saved: &str) -> Result<String, String> {
+    if saved.trim().is_empty() {
+        return Ok(String::new());
+    }
+    canonical_trigger(saved)
 }
 
 /// The canonical chord as the portal's trigger.
@@ -127,6 +140,18 @@ fn keysym(key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_blank_saved_shortcut_is_a_cleared_one() {
+        assert_eq!(saved_trigger("").as_deref(), Ok(""));
+        assert_eq!(saved_trigger("  ").as_deref(), Ok(""));
+        assert_eq!(
+            saved_trigger("CTRL+ALT+space").as_deref(),
+            Ok("Ctrl+Alt+Space")
+        );
+        assert!(saved_trigger("Ctrl++").is_err());
+    }
+
     use super::*;
 
     fn keys() -> Vec<String> {

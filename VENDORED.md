@@ -70,19 +70,20 @@ Copied unchanged from [Arcade Link](https://github.com/qa-p1/Arcade-Link/tree/v1
 
 ## Arcade design kit
 
-Copied unchanged from [Arcade Link](https://github.com/qa-p1/Arcade-Link/tree/v1.0.11) tag `v1.0.11` (commit
-`b00a1ca3c5659f8318c468be89c39c6e5ed2b30f`) by `scripts/sync-design.py`; never edit these files here.
+Copied unchanged from [Arcade Link](https://github.com/qa-p1/Arcade-Link/tree/v1.4.0) tag `v1.4.0` (commit
+`365e60f4f9e4fb6a046da6a5ae6cb6cf3349a204`) by `scripts/sync-design.py`; never edit these files here.
 License: MIT OR Apache-2.0; Inter is under the SIL Open Font License 1.1
 (`apps/desktop/frontend/src/design/fonts/OFL.txt`).
 
 ```text
-2af438091a5e5d8561a9ad5b4ccfb8f514d234f8ca6e74643fb6a1dc1be5e3eb  apps/desktop/frontend/src/design/arcade.css
+81802816c5aaa32bfbeec136bdeceaea3b0ddb13baaaa31d5aa678aaf27c782f  apps/desktop/frontend/src/design/arcade.css
 d0d5377d8bb3881fe82e9a20902dcbfb5960c1d660fdb0d5607eb1406d9b0cdb  apps/desktop/frontend/src/design/icons.ts
 9f30255bf79330c12e962502f92059df256c6360f9df844c334f912aff85b9d8  apps/desktop/frontend/src/design/format.ts
 693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3  apps/desktop/frontend/src/design/fonts/InterVariable.woff2
 262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a  apps/desktop/frontend/src/design/fonts/OFL.txt
 11405845a97dcec4150fb3943d03dbd11eeb086ded31a5cab27aa92b620838c1  apps/desktop/frontend/src/design/glyphs/arcade.box.svg
 bbf1518dc224aa8f8df59f432cf5eb8b6e25b1f4a4e4676fe231d84770dac156  apps/desktop/frontend/src/design/glyphs/arcade.clipboard.svg
+de7059af1de6c2866b99ec91127eaa36b4c51405eb6efcbbbddc03566253256a  apps/desktop/frontend/src/design/glyphs/arcade.control.svg
 54c0b3e869912313a7b543175ad6bda5853b0bc8118d753e2c67de6dfdd07df9  apps/desktop/frontend/src/design/glyphs/arcade.find.svg
 ba869f44636f28ea28ebd71c8e00b8206fd1eaa28ce23cfc628b8feac1bb556b  apps/desktop/frontend/src/design/glyphs/arcade.lens.svg
 ce15684dfd003b0beb7e21a6e8c5a080433a0e25b804e48f024f3ba17794279b  apps/desktop/frontend/src/design/glyphs/arcade.look.svg

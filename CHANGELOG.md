@@ -2,6 +2,58 @@
 
 All notable changes to Arcade Box. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-15
+
+### Added
+
+- **Search learns what you use.** Among tools that match your words equally well, the ones you open and run most often
+  and most lately come first, and a tool you picked for the same words before moves up (typing `col` remembers what you
+  opened after `color`). The order of kinds of match stays as it was: an exact name or alias, then whole words of the
+  name or keywords, then parts of words. A favorite or a frequent tool never jumps over an exact name. Only short
+  search words are remembered, on this device; Settings › Privacy › **Forget** clears it, keeping favorites and history.
+- **Frequently used** on the empty Island: the tools you use most and most lately, after your favorites, in place of
+  the plain recent list.
+- **The matched letters are marked** in search results, in the name and the description.
+- Screen tools and Clipboard History say which Arcade app does them better when it isn't installed, and offer to
+  install it through Arcade Tools (Lens for Screenshot, Screen QR, Screen OCR, Screen Color Picker, Pin and Screen
+  Ruler; Clipboard for Clipboard History), as Process Finder offers Control.
+
+- **Box tools in Arcade Find** (Link 1.4 search provider): Find lists matching tools, and picking one opens it in the
+  Island.
+- **A finished job is a result card**: drag the file out, Copy an image, Pin it (Arcade Lens), Send to Shelf, Open in
+  Look and Show in folder, with the rest under More. An action shows only when its app is installed with Link on.
+  With the card focused, P, S, Space and Ctrl+C do the same.
+- **What's new** card on the dashboard after an update, once per version; a new install skips it.
+- **Tray › Troubleshooting** holds Restart and About.
+- **Windows material** (Windows 11): Settings › General can put Mica behind the dashboard sidebar. Off by default.
+- Link status and `--status` report how long the Island takes to show (`firstFrameMs`: last and p95 of the last 20),
+  and pressing Box's shortcut announces `shortcut.used` for Arcade Tools' tour.
+
+### Changed
+
+- **Search results show two lines of description** instead of cutting it off at one. Every result row is the same
+  height, so the arrow keys move by an even step.
+- **Motion follows the Arcade motion spec.** The Island appears in 160 ms from 97% size and fades out in 100 ms (it
+  hid after 140 ms before); typing no longer slides the card or fades the result list in; quick tools' results update
+  without fading as you type; opening a tool fades in 120 ms. Reduced motion turns all of it off, the tool page's
+  fade included.
+- **New macOS installs use ⇧⌘Space** (Arcade's macOS shortcut family): ⌥⌘Space opens Finder's search window and
+  ⌃⌥Space switches input sources. A shortcut you chose is kept.
+
+### Fixed
+
+- **The shortcut recorder sees Super on Linux.** WebKitGTK reports the Super key but never marks it as held on the
+  next key, so Super+Alt+K was recorded as Alt+K. The recorder now remembers that Super is down.
+- **"Take it from Box" works.** Another app asking Box to give up its shortcut (an empty accelerator, Link 1.4) was
+  refused as invalid, so Box's key could never be taken. Box now clears it, registers nothing, keeps it cleared after a
+  restart and lists it with an empty accelerator.
+- **The shortcut recorder follows Link 1.4.** A key another Arcade app uses says "Arcade Control already uses
+  Ctrl+Alt+P." with **Take it from Control**; known system shortcuts and keys another program holds are named too.
+  Backspace clears the shortcut ("No shortcut"). On Windows the recorder uses Link's keyboard hook, so Win
+  combinations and Print can be picked. Box now uses Arcade Link 1.4's conflict check (`hotkeys`).
+- **Settings shows the saved key when the desktop can't register it** (no GlobalShortcuts portal), next to the
+  warning, instead of "No shortcut", and in Box's spelling (Ctrl Alt Space, not CTRL ALT space).
+
 ## [1.2.1] - 2026-12-11
 
 ### Changed

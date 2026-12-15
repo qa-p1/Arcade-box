@@ -83,7 +83,7 @@ See [how Box works with other Arcade apps](docs/user/with-other-apps.md) and [Ar
 
 ## Usage
 
-Press **Ctrl+Alt+Space** (**⌃⌥Space** on macOS) to show or hide the Island. Type a task such as **compress PDF**, **resize image** or **JSON**, choose the action and give it an input. The first time you run a tool, Box explains any permission, external program or network access it needs.
+Press **Ctrl+Alt+Space** (**⇧⌘Space** on macOS) to show or hide the Island. Type a task such as **compress PDF**, **resize image** or **JSON**, choose the action and give it an input. The first time you run a tool, Box explains any permission, external program or network access it needs.
 
 | Key | Action |
 |---|---|

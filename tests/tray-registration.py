@@ -222,7 +222,13 @@ def main():
         assert icon, "missing icon after re-registration"
         exported = dbus.Interface(watcher.bus.get_object(name, str(properties.Get(ITEM, "Menu"))), MENU)
         _, layout = exported.GetLayout(dbus.Int32(0), dbus.Int32(-1), dbus.Array([], signature="s"))
-        labels = {str(node[1]["label"]): int(node[0]) for node in layout[2] if "label" in node[1]}
+        labels = {}
+        def collect(children):
+            for node in children:
+                if "label" in node[1]:
+                    labels[str(node[1]["label"])] = int(node[0])
+                collect(node[2])
+        collect(layout[2])
         # STANDARD §8 names it "Settings"; apps not yet on the standard say "Open Settings".
         assert labels.keys() & {"Settings", "Open Settings"}, labels.keys()
         assert {"Restart Arcade " + app.title(), "Quit Arcade " + app.title()} <= labels.keys()

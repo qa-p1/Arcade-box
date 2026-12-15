@@ -9,7 +9,7 @@
   import {
     aboutInfo, chooseSaveFolder, clearClipboardHistory, clipboardHistoryStatus, copyText, diagnostics, loginItem, openLogs, openNotices,
     openReviewedUrl, openTools, saveFolder, setClipboardHistoryEnabled, setClipboardHistoryExclusions, setClipboardHistoryRetention,
-    setLoginItem, setShortcut, shortcutOwner, type AboutInfo, type LoginItem,
+    setLoginItem, setPreference, setShortcut, shortcutOwner, systemMaterial, type AboutInfo, type LoginItem, type SystemMaterial,
   } from '../lib/arcade';
   import type { ClipboardHistoryStatus } from '../lib/contracts';
   import { privacyLabel } from '../lib/tool-utils';
@@ -52,11 +52,13 @@
   ];
 
   let login = $state<LoginItem | null>(null);
+  let material = $state<SystemMaterial | null>(null);
   let folder = $state<string | null>(null);
   let about = $state<AboutInfo | null>(null);
   let clipboard = $state<ClipboardHistoryStatus | null>(null);
   let exclusions = $state('');
   let confirmingClear = $state(false);
+  let learningCleared = $state(false);
   let copied = $state(false);
   let busy = $state('');
   let error = $state('');
@@ -75,6 +77,7 @@
 
   onMount(() => {
     void loginItem().then((item) => { login = item; }).catch(() => {});
+    void systemMaterial().then((state) => { material = state; }).catch(() => {});
     void saveFolder().then((path) => { folder = path; }).catch(() => {});
     void aboutInfo().then((info) => { about = info; }).catch(() => {});
     void clipboardHistoryStatus().then((status) => { clipboard = status; exclusions = status.excludedApplications.join('\n'); }).catch(() => {});
@@ -84,7 +87,7 @@
     const status = await setShortcut(chord);
     box.acceptShortcutStatus(status);
     const state = status.state.toLowerCase();
-    if (!['registered', 'starting', 'checking', 'updating'].includes(state)) throw new Error(status.message);
+    if (!['registered', 'cleared', 'starting', 'checking', 'updating'].includes(state)) throw new Error(status.message);
   }
   async function owners(chord: string): Promise<string[]> {
     const owner = await shortcutOwner(chord);
@@ -124,6 +127,12 @@
         {/each}
       </div>
     </div>
+    {#if material?.supported}
+      <label class="row switch-row">
+        <span class="row-main"><span class="row-title">Windows material</span><span class="row-sub">{material.enabled !== material.active ? 'Applies the next time the Dashboard opens.' : 'Mica behind the sidebar, like other Windows 11 apps.'}</span></span>
+        <input class="switch" type="checkbox" checked={material.enabled} disabled={busy === 'material'} onchange={(event) => { const enabled = event.currentTarget.checked; void act('material', async () => { await setPreference('system_material', enabled ? 'true' : 'false'); material = material && { ...material, enabled }; }, "Couldn't change the Windows material."); }} />
+      </label>
+    {/if}
     <label class="row switch-row" class:disabled={!login?.available}>
       <span class="row-main"><span class="row-title">Start at login</span>{#if login && !login.available}<span class="row-sub">{login.reason}</span>{:else}<span class="row-sub">Box waits in the background, ready for its shortcut.</span>{/if}</span>
       <input class="switch" type="checkbox" checked={login?.enabled ?? false} disabled={!login?.available || busy === 'login'} onchange={(event) => { const enabled = event.currentTarget.checked; void act('login', async () => { login = await setLoginItem(enabled); }, "Couldn't change start at login."); }} />
@@ -148,9 +157,9 @@
     <div class="row stacked">
       <div class="shortcut-head">
         <span class="row-main"><span class="row-title">Show or hide the Island</span><span class="row-sub">Works from any app.</span></span>
-        <ShortcutRecorder value={shortcut} label="Show or hide the Island" defaultValue={box.defaultShortcutForPlatform()} conflictsFor={owners} onApply={applyShortcut} />
+        <ShortcutRecorder value={shortcut} label="Show or hide the Island" defaultValue={box.defaultShortcutForPlatform()} allowEmpty conflictsFor={owners} onApply={applyShortcut} />
       </div>
-      {#if box.shortcutInfo && shortcutState !== 'registered'}<p class="status-warning">{box.shortcutInfo.message}</p>{/if}
+      {#if box.shortcutInfo && shortcutState !== 'registered' && shortcutState !== 'cleared'}<p class="status-warning">{box.shortcutInfo.message}</p>{/if}
       {#if box.shortcutInfo?.backend.toLowerCase().includes('portal') || box.shortcutInfo?.backend.toLowerCase().includes('wayland')}<p class="row-sub">Your desktop may ask to allow the shortcut the first time.</p>{/if}
     </div>
   </div>
@@ -195,6 +204,10 @@
   <div class="list">
     <div class="row">
       <span class="row-main"><span class="row-title">Tools run on this device</span><span class="row-sub">Files, text and results stay here unless a tool says it goes online.</span></span>
+    </div>
+    <div class="row">
+      <span class="row-main"><span class="row-title">Search learns what you use</span><span class="row-sub">{learningCleared ? 'Forgotten. Search is back to its own order.' : 'Tools you open and run come first among equal matches, and under Frequently used. Kept only on this device.'}</span></span>
+      <button type="button" class="btn sm" disabled={busy === 'learning' || learningCleared} onclick={() => void act('learning', async () => { await box.forgetSearchLearning(); learningCleared = true; }, "Couldn't clear what search learned.")}>Forget</button>
     </div>
     <div class="row stacked">
       <span class="row-main"><span class="row-title">Tools that go online</span><span class="row-sub">These reach a website or an online service to do their job.</span></span>

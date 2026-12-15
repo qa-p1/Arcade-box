@@ -8,6 +8,8 @@ since: 0.2.0
 
 Box has 109 catalog tools. Search by the task you want to do; availability depends on your input, platform, permissions, and optional programs. Tools that need local engines do not install them silently.
 
+Search learns what you use. Among tools that match your words equally well, the ones you open and run most often and most lately come first, and a tool you picked for the same words before moves up. With nothing typed, the Island lists your favorites, then **Frequently used**. An exact name always stays on top. What search learned is kept only on this device; **Settings › Privacy › Search learns what you use › Forget** clears it, keeping favorites and history.
+
 ## Work with PDFs
 
 - Merge PDFs; split a PDF or extract selected pages; reorder, rotate, or remove pages.

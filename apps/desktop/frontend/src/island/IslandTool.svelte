@@ -22,6 +22,8 @@
   import { useBox } from '../box.svelte';
 
   const box = useBox();
+  // Svelte's transitions run as Web Animations, which the stylesheet's reduced-motion rule doesn't reach.
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   /** Box tools that Arcade Control took over: they open Control when it is installed, else offer to install it. */
   const CONTROL_TOOLS = ['arcade.system.process', 'arcade.system.system-info', 'arcade.files.sizes'];
@@ -30,6 +32,31 @@
     controlOffer = 'Asking Arcade Tools…';
     try { await getConnectedApp('arcade.control'); controlOffer = 'Arcade Tools is installing Arcade Control.'; } catch (reason) { controlOffer = `Couldn't ask Arcade Tools to install it. ${reason instanceof Error ? reason.message : String(reason)}`; }
   }
+
+  /** Box tools whose verb another Arcade app owns. With the owner installed Box hands the work to it (screen
+   *  selection, Pin and Measure to Lens; the clip picker to Clipboard); without it Box's own tool runs and this
+   *  offers the owner, as Process Finder offers Control. */
+  const OWNER_TOOLS: Record<string, { app: 'arcade.lens' | 'arcade.clipboard'; name: string; pitch: string }> = {
+    'arcade.screen.screenshot': { app: 'arcade.lens', name: 'Arcade Lens', pitch: 'Arcade Lens selects screen areas with window snapping; Box uses it when it is installed.' },
+    'arcade.screen.qr': { app: 'arcade.lens', name: 'Arcade Lens', pitch: 'Arcade Lens selects screen areas with window snapping; Box uses it when it is installed.' },
+    'arcade.screen.ocr': { app: 'arcade.lens', name: 'Arcade Lens', pitch: 'Arcade Lens selects screen areas with window snapping and reads text with your system’s engine; Box uses it when it is installed.' },
+    'arcade.screen.color': { app: 'arcade.lens', name: 'Arcade Lens', pitch: 'Arcade Lens selects screen areas with window snapping; Box uses it when it is installed.' },
+    'arcade.screen.ruler': { app: 'arcade.lens', name: 'Arcade Lens', pitch: 'Arcade Lens measures right on the screen, snapping to window edges, and opens from here.' },
+    'arcade.screen.pin': { app: 'arcade.lens', name: 'Arcade Lens', pitch: 'Arcade Lens pins a screen area above every window, and opens from here.' },
+    'arcade.system.clipboard-history': { app: 'arcade.clipboard', name: 'Arcade Clipboard', pitch: 'Arcade Clipboard keeps your history, searchable and synced between your devices; Box opens it from here.' },
+  };
+  const owner = $derived.by(() => {
+    const entry = OWNER_TOOLS[box.selectedTool?.id ?? ''];
+    if (!entry) return null;
+    const installed = entry.app === 'arcade.lens' ? box.overlaps.lensCapture : box.overlaps.clipboardPick;
+    return installed ? null : entry;
+  });
+  let ownerOffer = $state('');
+  async function installOwner(app: string, name: string) {
+    ownerOffer = 'Asking Arcade Tools…';
+    try { await getConnectedApp(app); ownerOffer = `Arcade Tools is installing ${name}.`; } catch (reason) { ownerOffer = `Couldn't ask Arcade Tools to install it. ${reason instanceof Error ? reason.message : String(reason)}`; }
+  }
+  $effect(() => { void box.selectedTool?.id; ownerOffer = ''; });
 
   /** One status line for a screen tool: checking, ready, or not available with what to do about it. */
   const screenState = $derived.by(() => {
@@ -63,7 +90,7 @@
   }
 </script>
 {#if box.selectedTool}
-<div class="tool-view page-{box.pageKind}" in:fade|global={{ duration: 140 }}>
+<div class="tool-view page-{box.pageKind}" in:fade|global={{ duration: reducedMotion ? 0 : 120 }}>
   <header class="tool-header">
     <button type="button" class="btn ghost icon-only sm tool-back" onclick={box.backFromTool} aria-label="Back to search" title="Back (Esc)"><Icon name="back" size={15} /></button>
     <span class="glyph-tile sm"><Icon name={box.iconForCategory(box.selectedTool.category)} size={14} /></span>
@@ -256,6 +283,8 @@
 
     {#if CONTROL_TOOLS.includes(box.selectedTool?.id ?? '') && !box.overlaps.control}<div class="active-job-card" role="note"><span>{controlOffer || 'Arcade Control does this with more detail and opens it from here.'}</span>{#if !controlOffer}<button class="quiet-button" onclick={() => void installControl()}>Install Arcade Control</button>{/if}</div>{/if}
 
+    {#if owner}<div class="active-job-card" role="note"><span>{ownerOffer || owner.pitch}</span>{#if !ownerOffer}<button class="quiet-button" onclick={() => void installOwner(owner.app, owner.name)}>Install {owner.name}</button>{/if}</div>{/if}
+
     {#if box.runError}
       <div class="notice-card error-notice" role="alert">
         <span class="notice-icon"><Icon name="close" size={18} /></span>
@@ -417,7 +446,7 @@
   {#if !box.activeResult}<ResultActions toolId={box.selectedTool.id} presets={box.selectedTool.presets} />{/if}
   {#if isRunnable(box.selectedTool)}
     <details class="alias-settings">
-      <summary><Icon name="command" size={14} /><span>Set a search alias</span><Icon name="chevron" size={13} /></summary>
+      <summary><Icon name="command" size={14} /><span>Assign alias</span><Icon name="chevron" size={13} /></summary>
       <form class="alias-form" onsubmit={(event) => { event.preventDefault(); void box.saveAlias(); }}>
         <label for="tool-alias">Type a short phrase to open this tool</label>
         <div><input id="tool-alias" bind:value={box.aliasValue} maxlength="80" placeholder="e.g. clean text" /><button type="submit" disabled={box.aliasSaving || !box.aliasValue.trim()}>{box.aliasSaving ? 'Saving…' : 'Save alias'}</button></div>

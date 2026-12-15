@@ -76,8 +76,10 @@ pub(crate) async fn run_screen_tool(
         .ok()
         .and_then(|r| r.as_ref())
         .is_some_and(|r| r.metadata.get("handedOver") == Some(&serde_json::json!(true)));
-    if !handed_over {
-        if let Some(window) = window {
+    if let Some(window) = window {
+        if handed_over {
+            crate::island::finish_handed_over(&window);
+        } else {
             let _ = window.show();
             let _ = window.set_focus();
         }

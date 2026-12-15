@@ -12,6 +12,7 @@ pub mod converter_tools;
 pub mod developer_tools;
 pub mod dirs;
 pub mod file_tools;
+pub mod first_frame;
 pub mod grants;
 pub mod image;
 pub mod jobs;
@@ -19,6 +20,7 @@ pub mod link;
 mod magick;
 pub mod media;
 pub mod network;
+pub mod owners;
 pub mod pdf;
 pub mod pipeline;
 pub mod plugins;
@@ -26,6 +28,7 @@ pub mod process;
 pub mod provider;
 pub mod screen_tools;
 pub mod search;
+pub mod search_provider;
 mod secrets;
 pub mod security_tools;
 pub mod storage;
@@ -271,6 +274,41 @@ impl Arcade {
             }
         }
         ranked
+    }
+
+    /// You opened `tool_id` from the results for `query`: search puts it higher next time you type those words.
+    /// Typed expressions (they go to their converter anyway) and long text aren't remembered.
+    pub fn record_pick(&self, query: &str, tool_id: &str) -> Result<(), CoreError> {
+        if converter_tools::typed_expression_tool(query).is_some()
+            || !self
+                .catalog
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .tools
+                .iter()
+                .any(|tool| tool.id == tool_id)
+        {
+            return Ok(());
+        }
+        if let Some(key) = search::pick_key(query) {
+            self.storage.record_pick(&key, tool_id)?;
+        }
+        Ok(())
+    }
+
+    /// The tools you use most, most frecent first, that are still in the catalog.
+    pub fn frequent_tools(&self, limit: usize) -> Vec<String> {
+        let catalog = self
+            .catalog
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.storage
+            .frequent_tools(limit + 16)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| catalog.tools.iter().any(|tool| &tool.id == id))
+            .take(limit)
+            .collect()
     }
 
     pub fn run_tool(&self, request: ToolRequest) -> Result<ToolResult, CoreError> {

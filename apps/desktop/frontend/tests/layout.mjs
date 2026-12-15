@@ -47,10 +47,11 @@ async function checkScroll(page, label, selector, required = false) {
     if (required) failures.push(`${label}: expected a long, scrollable page`);
     return;
   }
+  const minScroll = Math.min(20, Math.max(1, metrics.range - 2));
   await pane.hover({ position: { x: 15, y: 80 } });
   await page.mouse.wheel(0, 480);
   try {
-    await page.waitForFunction((selector) => document.querySelector(selector).scrollTop > 20, selector, { timeout: 1500 });
+    await page.waitForFunction(({ selector, minScroll }) => document.querySelector(selector).scrollTop >= minScroll, { selector, minScroll }, { timeout: 1500 });
   } catch {
     failures.push(`${label}: mouse wheel cannot scroll the content`);
   }
@@ -62,7 +63,7 @@ async function checkScroll(page, label, selector, required = false) {
     await pane.focus();
     await page.keyboard.press('PageDown');
     try {
-      await page.waitForFunction(() => document.querySelector('.shell-main').scrollTop > 20, null, { timeout: 1500 });
+      await page.waitForFunction((minScroll) => document.querySelector('.shell-main').scrollTop >= minScroll, minScroll, { timeout: 1500 });
     } catch {
       failures.push(`${label}: PageDown cannot scroll the focused content`);
     }

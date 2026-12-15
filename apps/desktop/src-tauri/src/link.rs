@@ -32,7 +32,7 @@ pub fn effective_shortcut(runtime: &Arcade) -> String {
         .ok()
         .flatten()
         .unwrap_or_else(|| crate::shortcut_syntax::DEFAULT.into());
-    crate::shortcut_syntax::canonical_trigger(&saved)
+    crate::shortcut_syntax::saved_trigger(&saved)
         .unwrap_or_else(|_| crate::shortcut_syntax::DEFAULT.into())
 }
 
@@ -88,10 +88,13 @@ fn build_document(runtime: &Arcade) -> ManifestDocument {
             core_link::load_provider_cache(runtime).as_ref(),
         ));
     }
+    let search = core_link::search_provider(&LinkSettings::load(runtime));
     ManifestDocument {
         manifest,
         additions: ManifestAdditions {
             menu: menu_items(),
+            events: core_link::events(),
+            search,
             logs: None,
             docs: Some(Docs {
                 version: env!("CARGO_PKG_VERSION").into(),
@@ -122,6 +125,7 @@ pub fn print_manifest() {
             ),
             additions: ManifestAdditions {
                 menu: menu_items(),
+                events: core_link::events(),
                 docs: Some(Docs {
                     version: env!("CARGO_PKG_VERSION").into(),
                 }),
@@ -314,6 +318,8 @@ impl Handler for BoxHandler {
             arcade_link::wire::method::APP_SHORTCUTS_SET,
             arcade_link::wire::method::APP_SETTINGS_EXPORT,
             arcade_link::wire::method::APP_SETTINGS_IMPORT,
+            arcade_link::wire::method::SEARCH_QUERY,
+            arcade_link::wire::method::SEARCH_RUN,
         ]
         .into_iter()
         .map(str::to_owned)
@@ -364,8 +370,9 @@ impl Handler for BoxHandler {
         if id != "island" {
             return Err(LinkError::denied("unknown shortcut id"));
         }
-        let shortcut = arcade_link::accelerator::normalize(accelerator)
-            .map_err(|error| LinkError::denied(&error.to_string()))?;
+        // Link 1.4: an empty accelerator clears the binding ("Take it from Box").
+        let shortcut = crate::shortcut_syntax::saved_trigger(accelerator)
+            .map_err(|error| LinkError::denied(&error))?;
         let _change = HUB_SETTINGS_CHANGE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -443,6 +450,54 @@ impl Handler for BoxHandler {
 
     fn describe(&self) -> Vec<Action> {
         build_document(&self.runtime()).manifest.actions
+    }
+
+    /// Link 1.4: Box's tools as rows in Arcade Find (the Island's own ranking, aliases first).
+    fn search_query(
+        &self,
+        query: &arcade_link::search::SearchQuery,
+    ) -> Result<Vec<arcade_link::search::SearchItem>, LinkError> {
+        let params =
+            serde_json::to_value(query).map_err(|error| LinkError::internal(error.to_string()))?;
+        let answer = arcade_core::search_provider::query(&self.runtime(), &params);
+        Ok(answer["items"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| serde_json::from_value(item.clone()).ok())
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Link 1.4: a pick in Find. The tool is looked up again; both actions open it in the Island, where a tool
+    /// that needs nothing runs at once (the "run" action is offered only for those).
+    fn search_run(
+        &self,
+        request: &arcade_link::search::SearchRunRequest,
+    ) -> Result<arcade_link::search::SearchRunReply, LinkError> {
+        let params = serde_json::json!({
+            "item": request.item,
+            "action": request.action,
+            "context": {"source": request.context.source, "interactive": request.context.interactive},
+        });
+        let runtime = self.runtime();
+        let tool_id = match arcade_core::search_provider::plan_run(&runtime, &params)? {
+            arcade_core::search_provider::RunPlan::Open { tool_id } => tool_id,
+            arcade_core::search_provider::RunPlan::Run(run) => run.tool_id,
+        };
+        let open = LinkOpen {
+            source: request.context.source.clone(),
+            tool: Some(tool_id),
+            files: Vec::new(),
+            text: None,
+            options: Default::default(),
+        };
+        let open =
+            serde_json::to_value(open).map_err(|error| LinkError::internal(error.to_string()))?;
+        crate::open_link_request(&self.app, open);
+        Ok(arcade_link::search::SearchRunReply::Done)
     }
 
     fn invoke(&self, request: InvokeRequest, ctx: &InvokeContext) -> Result<Reply, LinkError> {
@@ -523,7 +578,7 @@ impl Handler for BoxHandler {
         } else {
             "foreground"
         };
-        serde_json::json!({ "mode": mode, "jobs": self.app.state::<JobManager>().list().iter().filter(|j| !terminal(j.status)).count(), "tray": tray_state() })
+        serde_json::json!({ "mode": mode, "jobs": self.app.state::<JobManager>().list().iter().filter(|j| !terminal(j.status)).count(), "tray": tray_state(), "firstFrameMs": crate::island::first_frame_json() })
     }
 
     fn activate(&self) -> Result<(), LinkError> {
@@ -563,6 +618,17 @@ fn tray_state() -> &'static str {
         1 => "own",
         2 => "hosted",
         _ => "none",
+    }
+}
+
+/// Link 1.4 `shortcut.used`: Box's own global shortcut fired (Tools' tour waits for it). Nothing happens while
+/// Link is off or no one subscribed.
+pub fn publish_shortcut_used() {
+    if let Some(presence) = slot().lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        presence.publish_event(
+            arcade_link::manifest::events::SHORTCUT_USED,
+            serde_json::json!({ "text": "island" }),
+        );
     }
 }
 
@@ -953,6 +1019,24 @@ pub fn pick_peer_clipboard(
     let window = app.get_webview_window("island");
     if let Some(window) = &window {
         let _ = window.hide();
+    }
+    // One verb per app: Clipboard History opens Arcade Clipboard's own window. Its picker (below) is the fallback
+    // for a Clipboard that can't show its window over Link.
+    match arcade_core::owners::open_in_clipboard(&runtime) {
+        Some(Ok(arcade_core::owners::Handoff::Opened(result))) => {
+            if let Some(window) = &window {
+                crate::island::finish_handed_over(window);
+            }
+            return Ok(result);
+        }
+        Some(Err(error)) => {
+            if let Some(window) = window {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            return Err(error);
+        }
+        Some(Ok(arcade_core::owners::Handoff::Fallback)) | None => {}
     }
     let result = consumer::pick_clipboard(&runtime, &request.cancelled);
     if let Some(window) = window {

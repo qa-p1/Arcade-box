@@ -307,11 +307,11 @@
     {
       "ecosystem": "cargo",
       "name": "arcade-link",
-      "version": "1.2.0",
+      "version": "1.4.0",
       "license": "MIT OR Apache-2.0",
       "licenseFile": null,
       "repository": "https://github.com/qa-p1/Arcade-link",
-      "source": "git+https://github.com/qa-p1/Arcade-Link?tag=v1.2.0#b6958325eeae73200b4c9693e4ec3967a90055b7",
+      "source": "git+https://github.com/qa-p1/Arcade-Link?tag=v1.4.0#365e60f4f9e4fb6a046da6a5ae6cb6cf3349a204",
       "checksum": null
     },
     {

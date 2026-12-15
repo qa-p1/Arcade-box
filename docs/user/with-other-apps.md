@@ -10,9 +10,9 @@ Enable **Connect with other Arcade apps** in Box’s Connected apps settings. Ea
 
 | App | What Box can do with it |
 |---|---|
-| Arcade Lens | Ask Lens to select part of the screen, recognize it, or inspect a captured image. Box keeps its own screen recorder. |
+| Arcade Lens | Box's screen tools (Screenshot, Screen QR, Screen OCR, Screen Color Picker) select the area with Lens, and Pin and Screen Ruler open Lens itself. Ask Lens to recognize or inspect a captured image. Without Lens, Box's own tools run and offer to install it. Box keeps its own screen recorder. |
 | Arcade Look | Preview supported files and results in Look instead of opening another app. |
-| Arcade Clipboard | Send supported text and files to your paired devices. |
+| Arcade Clipboard | Clipboard History opens Clipboard's picker, and Box keeps no history of its own while Clipboard is installed. Send supported text and files to your paired devices. |
 | Arcade Shelf | Add result files, folders, or text to Shelf as references. |
 | Arcade Wheel | Add Box tools, presets, or flows to Wheel. |
 | Arcade Find | Find can call Box tools and flows from its action list. Box does not provide a separate Find action in its own result menu. |

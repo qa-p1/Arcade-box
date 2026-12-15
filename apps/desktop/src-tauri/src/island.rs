@@ -322,6 +322,45 @@ pub(crate) fn set_island_input_region(
     Ok(())
 }
 
+/// PERF-3: when the current show was asked for (shortcut, tray, `--show`/`--toggle`, Link), the first request wins
+/// so a cold start that creates the WebView counts from the press.
+static SHOW_REQUESTED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+/// The last 20 shows, request to the page's first painted frame after `arcade://island-shown`.
+static FIRST_FRAMES: Mutex<arcade_core::first_frame::FirstFrameStats> =
+    Mutex::new(arcade_core::first_frame::FirstFrameStats::new());
+
+/// A show was asked for; the clock starts unless one is already running.
+pub(crate) fn note_show_request() {
+    SHOW_REQUESTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get_or_insert_with(std::time::Instant::now);
+}
+
+/// The page painted its first frame after a show (two animation frames after `arcade://island-shown`).
+#[tauri::command]
+pub(crate) fn island_first_frame() {
+    let started = SHOW_REQUESTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    if let Some(started) = started {
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        FIRST_FRAMES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .record(ms);
+    }
+}
+
+/// `status.firstFrameMs` = `{last, p95, samples}`.
+pub(crate) fn first_frame_json() -> serde_json::Value {
+    FIRST_FRAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .to_json()
+}
+
 pub(crate) fn show_island(window: &tauri::WebviewWindow) {
     let island = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -447,16 +486,22 @@ pub(crate) fn with_island(
 
 /// Shows the Island, creating it if needed.
 pub(crate) fn open_island(app: &tauri::AppHandle) {
+    note_show_request();
     with_island(app, show_island);
 }
 
 /// Toggles the Island, creating it (shown) if needed.
 pub(crate) fn toggle_island_app(app: &tauri::AppHandle) {
+    // A toggle that hides clears the clock again in request_hide_island.
+    if !island_is_shown(app) {
+        note_show_request();
+    }
     with_island(app, toggle_island);
 }
 
 /// Delivers a `box.open` request to the Island, now or once it has loaded.
 pub(crate) fn open_link_request(app: &tauri::AppHandle, open: serde_json::Value) {
+    note_show_request();
     with_island(app, move |window| {
         let ready = ISLAND_VISIBILITY
             .lock()
@@ -476,6 +521,7 @@ pub(crate) fn open_link_request(app: &tauri::AppHandle, open: serde_json::Value)
 
 /// Opens a tool (and optionally a job's result) in the Island for the dashboard.
 pub(crate) fn open_island_tool(app: &tauri::AppHandle, open: serde_json::Value) {
+    note_show_request();
     with_island(app, move |window| {
         let ready = ISLAND_VISIBILITY
             .lock()
@@ -495,6 +541,18 @@ pub(crate) fn open_island_tool(app: &tauri::AppHandle, open: serde_json::Value) 
 
 /// The existing Island, or a new one built from its `tauri.conf.json` entry
 /// (`"create": false`). Must run on the main thread.
+/// Whether the Island is on screen and not on its way out.
+fn island_is_shown(app: &tauri::AppHandle) -> bool {
+    let hiding = ISLAND_VISIBILITY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .hiding;
+    !hiding
+        && app
+            .get_webview_window("island")
+            .is_some_and(|w| w.is_visible().unwrap_or(false))
+}
+
 pub(crate) fn island_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(window) = app.get_webview_window("island") {
         return Some(window);
@@ -599,9 +657,15 @@ pub(crate) fn request_hide_island(
             state.hiding = true;
             state.generation
         };
+        // A show that is hidden before it painted isn't a sample.
+        SHOW_REQUESTED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         let _ = island.emit("arcade://island-hiding", ());
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(140)).await;
+            // The card's exit fade (motion spec v2: 100 ms) plays before the window goes.
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             let finish = island.clone();
             let _ = island.run_on_main_thread(move || {
                 let mut state = ISLAND_VISIBILITY
@@ -633,6 +697,15 @@ pub(crate) fn request_hide_island(
             });
         });
     });
+}
+
+/// A tool handed its job to the app that owns it (Lens, Clipboard) while the Island was hidden for it: the Island
+/// stays closed, the page goes back to search, and the WebView is released like any closed Island's.
+pub(crate) fn finish_handed_over(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    let _ = window.set_always_on_top(false);
+    let _ = window.emit("arcade://island-hidden", ());
+    schedule_island_release(window, ISLAND_IDLE_RELEASE);
 }
 
 /// `--hide`: hides the Island if it is open; nothing else changes.

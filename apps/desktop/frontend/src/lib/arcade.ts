@@ -97,6 +97,12 @@ export async function setAlias(alias: string, toolId: string): Promise<void> {
   await invoke<void>('set_alias', { alias, toolId });
 }
 
+/** The tools that have a custom alias. */
+export async function aliasedTools(): Promise<string[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<string[]>('aliased_tools');
+}
+
 export async function startJob(request: ToolRequest): Promise<JobSnapshot> {
   requireDesktopRuntime();
   return invoke<JobSnapshot>('start_job', { request });
@@ -181,12 +187,14 @@ export async function watchJobUpdates(handler: (job: JobSnapshot) => void): Prom
   return listen<JobSnapshot>('arcade://job-update', ({ payload }) => handler(payload));
 }
 
-export async function getPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page'): Promise<string | null> {
+export type PreferenceKey = 'onboarding_complete' | 'theme' | 'dashboard_page' | 'show_all_tools' | 'whats_new_seen' | 'system_material';
+
+export async function getPreference(key: PreferenceKey): Promise<string | null> {
   requireDesktopRuntime();
   return invoke<string | null>('get_preference', { key });
 }
 
-export async function setPreference(key: 'onboarding_complete' | 'theme' | 'dashboard_page', value: string): Promise<void> {
+export async function setPreference(key: PreferenceKey, value: string): Promise<void> {
   requireDesktopRuntime();
   await invoke<void>('set_preference', { key, value });
 }
@@ -201,6 +209,49 @@ export async function setShortcut(trigger: string): Promise<ShortcutStatus> {
   return invoke<ShortcutStatus>('set_shortcut', { trigger });
 }
 
+/** The one conflict the recorder shows (Link 1.4): another Arcade app's key, a system shortcut, or a held chord. */
+export type ShortcutConflictInfo = {
+  kind: 'arcade' | 'system' | 'held';
+  message: string;
+  canOverwrite: boolean;
+  overwriteLabel: string;
+  ownerApp: string | null;
+  ownerShortcut: string | null;
+};
+
+export async function checkShortcutConflict(accelerator: string): Promise<ShortcutConflictInfo | null> {
+  if (!isDesktopRuntime()) return null;
+  return invoke<ShortcutConflictInfo | null>('check_shortcut_conflict', { accelerator });
+}
+
+/** "Take it from <App>": the running peer clears its binding, or this rejects with why it didn't. */
+export async function releaseShortcutOwner(appId: string, shortcutId: string): Promise<void> {
+  requireDesktopRuntime();
+  await invoke('release_shortcut_owner', { appId, shortcutId });
+}
+
+export type ShortcutRecordEvent = { kind: 'held' | 'chord' | 'invalid' | 'cancel' | 'clear'; value: string | null };
+
+/** Windows: Link's hook records the next chord (Win combinations, Print). False elsewhere: read key events. */
+export async function startShortcutRecording(
+  onEvent: (event: ShortcutRecordEvent) => void,
+): Promise<{ hooked: boolean; stop: () => void }> {
+  if (!isDesktopRuntime()) return { hooked: false, stop: () => {} };
+  const unlisten = await listen<ShortcutRecordEvent>('arcade://shortcut-record', ({ payload }) => onEvent(payload));
+  const hooked = await invoke<boolean>('start_shortcut_recording').catch(() => false);
+  if (!hooked) {
+    unlisten();
+    return { hooked: false, stop: () => {} };
+  }
+  return {
+    hooked: true,
+    stop: () => {
+      unlisten();
+      void invoke('stop_shortcut_recording').catch(() => undefined);
+    },
+  };
+}
+
 export async function watchShortcutStatus(handler: (status: ShortcutStatus) => void): Promise<() => void> {
   if (!isDesktopRuntime()) return () => {};
   return listen<ShortcutStatus>('arcade://shortcut-status', ({ payload }) => handler(payload));
@@ -209,6 +260,24 @@ export async function watchShortcutStatus(handler: (status: ShortcutStatus) => v
 export async function searchTools(query: string): Promise<ToolSummary[]> {
   requireDesktopRuntime();
   return invoke<ToolSummary[]>('search_tools', { query });
+}
+
+/** You opened `toolId` from the search results for `query`; search ranks it higher for those words next time. */
+export async function recordToolPick(query: string, toolId: string): Promise<void> {
+  if (!isDesktopRuntime()) return;
+  await invoke<void>('record_tool_pick', { query, toolId });
+}
+
+/** The tools used most, most frecent (often and lately) first. */
+export async function frequentTools(): Promise<string[]> {
+  if (!isDesktopRuntime()) return [];
+  return invoke<string[]>('frequent_tools');
+}
+
+/** Forget what search learned from picks and runs. Favorites, history and aliases stay. */
+export async function clearSearchLearning(): Promise<void> {
+  requireDesktopRuntime();
+  await invoke<void>('clear_search_learning');
 }
 
 export async function runContextAction(toolId: string): Promise<ToolResult> {
@@ -482,7 +551,11 @@ export async function watchIslandFocus(handler: (focused: boolean) => void): Pro
  * yet (BR-2: the window is fitted to the card), so the page never reads it from the viewport. */
 export async function watchIslandShown(handler: (canvas: number | null) => void): Promise<() => void> {
   if (!isDesktopRuntime()) return () => {};
-  return listen<unknown>('arcade://island-shown', ({ payload }) => handler(typeof payload === 'number' && payload > 0 ? payload : null));
+  return listen<unknown>('arcade://island-shown', ({ payload }) => {
+    handler(typeof payload === 'number' && payload > 0 ? payload : null);
+    // PERF-3: the second animation frame after the show is the first one painted with the shown page.
+    requestAnimationFrame(() => requestAnimationFrame(() => void invoke('island_first_frame').catch(() => {})));
+  });
 }
 
 /** Another Arcade app opened the Island with its input ("More in Arcade Box…"). */
@@ -695,4 +768,11 @@ export async function watchFileDrops(onOver: (over: boolean) => void, onDrop: (i
   const over = await listen<boolean>('arcade://drag-over', ({ payload }) => onOver(Boolean(payload)));
   const dropped = await listen<DroppedItems>('arcade://files-dropped', ({ payload }) => onDrop(payload));
   return () => { over(); dropped(); };
+}
+
+/** Windows 11's Mica behind the Dashboard sidebar: whether it is offered, switched on, and on in this window. */
+export interface SystemMaterial { supported: boolean; enabled: boolean; active: boolean }
+export async function systemMaterial(): Promise<SystemMaterial> {
+  if (!isDesktopRuntime()) return { supported: false, enabled: false, active: false };
+  return invoke<SystemMaterial>('system_material');
 }

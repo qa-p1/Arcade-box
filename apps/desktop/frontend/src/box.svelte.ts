@@ -6,17 +6,38 @@ import { onMount, tick } from 'svelte';
 import { cancelResultLinkAction, overlapState, pickPeerClipboard, watchLinkChanged, type OverlapState } from './lib/arcade';
 import type { IconName } from './lib/icon-names';
 import type { DroppedItems } from './lib/arcade';
-import { cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
+import { clearSearchLearning, frequentTools, recordToolPick } from './lib/arcade';
+import { aliasedTools, cancelJob, cancelScreenRecording, detectContext, downloadTesseract, getHistory, getPreference, hideIsland, listFavorites, listJobs, listProviders, listTools, openArtifact, openReviewedUrl, pastePlainStatus, pastePlainText, pinScreenCapture, revokeInputFolder, revokeOutputDirectory, revealArtifact, runContextAction, runScreenTool, previewTool, mediaInfo, saveArtifactAs, screenCaptureStatus, screenRecordingStatus, searchTools, selectFiles, setAlias, setFavorite, setPreference, setSurfaceMode, setWindowPin, shortcutStatus, startJob, startScreenRecording, stopScreenRecording, tesseractDownloadSize, terminateProcess, watchIslandFocus, watchFileDrops, watchJobUpdates, watchShortcutStatus, windowPinStatus } from './lib/arcade';
 import type { ContextSuggestion, HistoryEntry, QuickSuggestion, JobSnapshot, PastePlainStatus, ProcessInfo, ProcessList, ProviderInfo, ScreenCaptureStatus, ScreenRecordingSnapshot, SelectedDirectory, SelectedFile, ShortcutStatus, SystemWindowPinStatus, ToolInput, ToolResult, ToolSummary } from './lib/contracts';
 import { acceptsSelectedFile, acceptsTextInput, fileInputMime, inputMime, isRunnable, privacyHint, usesFileInput } from './lib/tool-utils';
+
 import { defaultUiValues, serializeStandardUiOptions, standardUiOptionsProblem } from './lib/standard-ui';
 import { pageKind, type PageKind } from './lib/page-kind';
+import { inBrowse } from './lib/browse';
 import { plainError } from './lib/plain-errors';
 import type { MediaInfo } from './lib/contracts';
 import { getContext, setContext } from 'svelte';
 import * as Format from './design/format';
 
+/** Box's screen tools that Arcade Lens owns (`arcade_core::owners::LENS_MODES`); Screen Recorder stays in Box. */
+export const LENS_OWNED_TOOLS = ['arcade.screen.screenshot', 'arcade.screen.qr', 'arcade.screen.ocr', 'arcade.screen.color', 'arcade.screen.pin', 'arcade.screen.ruler'];
+
 /** The dashboard's pages, as the tray, CLI and Link name them (dashboard.rs PAGES). */
+/** The card after an update (shown once per minor version). */
+const WHATS_NEW = {
+  minor: '1.3',
+  points: [
+    'Search learns the tools you pick, and you can give a tool an alias.',
+    'Screen tools open Arcade Lens and Clipboard History opens Arcade Clipboard when they are installed.',
+    'Box tools show up in Arcade Find.',
+    'A finished job can be dragged out, pinned, sent to Shelf or opened in Look.',
+  ],
+} as const;
+
+function minorVersion(version: string): string {
+  return version.split('.').slice(0, 2).join('.');
+}
+
 const DASHBOARD_PAGES = ['all', 'favorites', 'recent', 'jobs', 'pipelines', 'plugins', 'engines', 'settings'] as const;
 
 export function createBox() {
@@ -101,6 +122,8 @@ export function createBox() {
   let contextSuggestions = $state<ContextSuggestion[]>([]);
   let history = $state<HistoryEntry[]>([]);
   let favorites = $state<string[]>([]);
+  // Most frecent first (search learns from your picks and runs); the empty Island lists them under Frequently used.
+  let frequentToolIds = $state<string[]>([]);
   let providers = $state<ProviderInfo[]>([]);
   // Tesseract is never shipped: Engines offers a download when it's missing.
   let tesseractOffer = $state<number | null>(null);
@@ -136,6 +159,8 @@ export function createBox() {
   let aliasSaving = $state(false);
   let onboardingReady = $state(false);
   let onboardingVisible = $state(false);
+  // What's new: shown once on the dashboard after an update to a new minor version; a fresh install skips it.
+  let whatsNewVisible = $state(false);
   let onboardingComplete = $state(false);
   let shortcutInfo = $state<ShortcutStatus | null>(null);
   let themeMode = $state<'system' | 'light' | 'dark'>('system');
@@ -224,6 +249,9 @@ export function createBox() {
   let categoryFilter = $state('All tools');
   let catalogMode = $state<CatalogMode>('all');
   let dashboardQuery = $state('');
+  /** Browse lists every tool (Settings-free switch on the Tools page); off: the everyday set (lib/browse.ts). */
+  let showAllTools = $state(false);
+  let aliasedToolIds = $state<string[]>([]);
   let returnToDashboard = $state(false);
   let islandShell: HTMLElement | undefined = $state();
   let searchInput: HTMLInputElement | undefined = $state();
@@ -267,8 +295,9 @@ export function createBox() {
       rows.push({ toolId, reason: 'Favorite', group: 'favorite' });
       shown.add(toolId);
     }
-    for (const toolId of recentToolIds.filter((id) => runnable(id) && !shown.has(id)).slice(0, 4)) {
-      rows.push({ toolId, reason: 'Used recently', group: 'recent' });
+    // Frequently used: often and lately (frecency), then anything else used recently.
+    for (const toolId of [...new Set([...frequentToolIds, ...recentToolIds])].filter((id) => runnable(id) && !shown.has(id)).slice(0, 4)) {
+      rows.push({ toolId, reason: 'Used often', group: 'recent' });
       shown.add(toolId);
     }
     return rows;
@@ -294,6 +323,7 @@ export function createBox() {
   const barcodeScan = $derived.by(() => selectedTool?.id === 'arcade.barcode.decode' || selectedTool?.id === 'arcade.screen.qr' ? parseStructuredOutput<BarcodeScan>(activeResult, 'structured/barcode') : null);
   const systemInformation = $derived.by(() => selectedTool?.id === 'arcade.system.system-info' ? parseStructuredOutput<SystemInformation>(activeResult, 'structured/system-info') : null);
   const processList = $derived.by(() => selectedTool?.id === 'arcade.system.process' ? parseStructuredOutput<ProcessList>(activeResult, 'structured/process-list') : null);
+  const browseContext = $derived({ favorites: new Set(favorites), recent: new Set(recentToolIds), aliased: new Set(aliasedToolIds), ownerOpens });
   const visibleDashboardTools = $derived.by(() => {
     if (catalogMode === 'engines' || catalogMode === 'jobs' || catalogMode === 'pipelines' || catalogMode === 'plugins') return [];
     let result = catalogMode === 'recent'
@@ -306,9 +336,15 @@ export function createBox() {
     const term = dashboardQuery.trim().toLowerCase();
     if (term) {
       result = result.filter((tool) => catalogSearchText.get(tool.id)?.includes(term));
+    } else if (catalogMode === 'all' && !showAllTools) {
+      result = result.filter((tool) => inBrowse(tool.id, browseContext));
     }
     return result;
   });
+  /** How many tools browse leaves out right now (the "Show all tools" switch says so). */
+  const browseHiddenCount = $derived(catalogMode === 'all' && !dashboardQuery.trim()
+    ? implementedTools.filter((tool) => (categoryFilter === 'All tools' || tool.category === categoryFilter) && !inBrowse(tool.id, browseContext)).length
+    : 0);
   const dashboardSearchAnnouncement = $derived(dashboardQuery.trim()
     ? `${visibleDashboardTools.length} ${visibleDashboardTools.length === 1 ? 'tool' : 'tools'} shown in the catalog.`
     : '');
@@ -408,10 +444,12 @@ export function createBox() {
     if (!islandShell) return;
     islandShell.getAnimations().forEach((animation) => animation.cancel());
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Shared motion spec v2: 160 ms from 0.97 and transparent, on the overlay curve. Purely visual: the window is
+    // already shown and focused, so keys typed during it land in the search.
     islandShell.animate([
-      { opacity: 0, transform: 'translateY(-12px) scale(.97)' },
+      { opacity: 0, transform: 'scale(.97)' },
       { opacity: 1, transform: 'none' },
-    ], { duration: 210, easing: 'cubic-bezier(.16,1,.3,1)' });
+    ], { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
   }
 
   /** A hidden Island comes back as a fresh search (BR-12); a job started from the old tool keeps running and stays
@@ -543,7 +581,7 @@ export function createBox() {
   async function loadInitialData(): Promise<void> {
     loadingCatalog = true;
     try {
-      const [catalog, historyList, favoriteList, jobs, onboarding, shortcut, theme] = await Promise.all([
+      const [catalog, historyList, favoriteList, jobs, onboarding, shortcut, theme, frequent] = await Promise.all([
         listTools(),
         getHistory().catch(() => []),
         listFavorites().catch(() => []),
@@ -551,10 +589,14 @@ export function createBox() {
         getPreference('onboarding_complete').catch(() => null),
         shortcutStatus().catch(() => null),
         getPreference('theme').catch(() => null),
+        frequentTools().catch(() => []),
       ]);
       tools = catalog;
       history = historyList;
       favorites = favoriteList;
+      frequentToolIds = frequent;
+      void aliasedTools().then((ids) => { aliasedToolIds = ids; }).catch(() => {});
+      void getPreference('show_all_tools').then((value) => { showAllTools = value === 'true'; }).catch(() => {});
       mergeBackgroundJobs(jobs);
       onboardingComplete = onboarding === 'true';
       shortcutInfo = shortcut;
@@ -562,6 +604,9 @@ export function createBox() {
       applyTheme(themeMode);
       onboardingReady = true;
       onboardingVisible = hasDesktopBridge() && !onboardingComplete && surface === 'island';
+      if (surface === 'dashboard' && onboardingComplete && WHATS_NEW.minor === minorVersion(__BOX_VERSION__)) {
+        void getPreference('whats_new_seen').then((seen) => { whatsNewVisible = seen !== WHATS_NEW.minor; }).catch(() => {});
+      }
       catalogError = '';
       // Optional providers and desktop portals must not hold up search or onboarding.
       void listProviders().then((items) => { providers = items; providersLoaded = true; providerError = ''; })
@@ -612,12 +657,14 @@ export function createBox() {
 
   /** Reloads what the other window may have changed since this one last looked. */
   async function refreshSharedState(): Promise<void> {
-    const [favoriteList, historyList, jobs] = await Promise.all([
+    const [favoriteList, historyList, jobs, frequent] = await Promise.all([
       listFavorites().catch(() => null),
       getHistory().catch(() => null),
       listJobs().catch(() => null),
+      frequentTools().catch(() => null),
     ]);
     if (favoriteList) favorites = favoriteList;
+    if (frequent) frequentToolIds = frequent;
     if (historyList) history = historyList;
     if (jobs) mergeBackgroundJobs(jobs);
   }
@@ -626,9 +673,9 @@ export function createBox() {
     return status?.triggerDescription || status?.trigger_description || '';
   }
 
-  // STANDARD §10: the same chord on every OS (⌃⌥Space on macOS).
+  // Arcade's macOS family (Link 1.4): ⇧⌘Space on macOS, where ⌥⌘Space is Finder's search; ⌃⌥Space elsewhere.
   function defaultShortcutForPlatform(): string {
-    return 'Ctrl+Alt+Space';
+    return /Mac/.test(navigator.platform || navigator.userAgent) ? 'Shift+Super+Space' : 'Ctrl+Alt+Space';
   }
 
   function acceptShortcutStatus(status: ShortcutStatus): void {
@@ -647,6 +694,13 @@ export function createBox() {
     void tick().then(() => searchInput?.focus());
     await setPreference('onboarding_complete', 'true').catch(() => {});
     onboardingComplete = true;
+    // A new user has just been shown around: nothing is "new" to them.
+    await setPreference('whats_new_seen', minorVersion(__BOX_VERSION__)).catch(() => {});
+  }
+
+  async function dismissWhatsNew(): Promise<void> {
+    whatsNewVisible = false;
+    await setPreference('whats_new_seen', WHATS_NEW.minor).catch(() => {});
   }
 
   async function refreshContext(): Promise<void> {
@@ -736,7 +790,8 @@ export function createBox() {
       const entry = Array.from(islandShell?.querySelectorAll<HTMLElement>('#tool-input, .granted-file-picker, .input-folder-picker button, .standard-tool-form input:not([type=checkbox]), .standard-tool-form select, .run-button') ?? []).find((element) => element.getClientRects().length && !element.hasAttribute('disabled'));
       (entry ?? selectedToolHeading)?.focus({ preventScroll: true });
       islandContent?.scrollTo({ top: 0 });
-      if (tool.id === 'arcade.system.clipboard-history' && overlaps.clipboardPick) void submitTool();
+      // Opening the tool opens the app that owns it; the Island gets out of the way.
+      if (ownerOpens(tool.id)) void submitTool();
     });
   }
 
@@ -789,7 +844,16 @@ export function createBox() {
   function openRunnableResult(index = selectedIndex): void {
     const tool = runnableSearchResults[index];
     if (!tool) return;
+    // Search learns this pick for these words; it never waits on it or fails because of it.
+    const words = query.trim();
+    if (words) void recordToolPick(words, tool.id).catch(() => {});
     openTool(tool);
+  }
+
+  /** Settings › Privacy: forget what search learned. Favorites, history and aliases stay. */
+  async function forgetSearchLearning(): Promise<void> {
+    await clearSearchLearning();
+    frequentToolIds = [];
   }
 
   function backFromTool(): void {
@@ -812,6 +876,11 @@ export function createBox() {
 
   /** The dashboard's page, asked for by the tray, `--settings`, Link or the Island. */
   function showPage(page: string): void {
+    if (page === 'about') {
+      showPage('settings');
+      void tick().then(() => document.getElementById('settings-about')?.scrollIntoView({ block: 'start' }));
+      return;
+    }
     if (!DASHBOARD_PAGES.includes(page as CatalogMode)) return;
     catalogMode = page as CatalogMode;
     categoryFilter = 'All tools';
@@ -1494,6 +1563,7 @@ export function createBox() {
     try {
       await setAlias(aliasValue.trim(), selectedTool.id);
       aliasMessage = `“${aliasValue.trim()}” now opens ${selectedTool.name}.`;
+      if (!aliasedToolIds.includes(selectedTool.id)) aliasedToolIds = [...aliasedToolIds, selectedTool.id];
       aliasValue = '';
     } catch (error) {
       aliasMessage = messageOf(error);
@@ -1599,6 +1669,7 @@ export function createBox() {
     }
     if (selectedTool.id === 'arcade.system.clipboard-history') return overlaps.clipboardPick;
     if (selectedTool.id === 'arcade.system.paste-plain') return plainPasteStatus?.available === true;
+    if (ownerOpens(selectedTool.id)) return true;
     if (selectedTool.id === 'arcade.screen.ocr' && !screenOcrAvailable) return false;
     if (isScreenTool(selectedTool.id) && screenStatus?.captureAvailable === false) return false;
     if (isScreenTool(selectedTool.id)) return true;
@@ -1634,6 +1705,13 @@ export function createBox() {
 
   function isScreenTool(toolId: string): boolean {
     return ['arcade.screen.screenshot', 'arcade.screen.qr', 'arcade.screen.ocr', 'arcade.screen.color', 'arcade.screen.ruler', 'arcade.screen.pin', 'arcade.screen.recorder'].includes(toolId);
+  }
+
+  /** One verb per app: the owner app is installed and opens in this tool's place (Lens for the screen tools but
+   * the recorder, Clipboard for Clipboard History), as Process Finder opens Control. Box's tool is the fallback. */
+  function ownerOpens(toolId: string): boolean {
+    if (toolId === 'arcade.system.clipboard-history') return overlaps.clipboardPick;
+    return LENS_OWNED_TOOLS.includes(toolId) && overlaps.lensActions;
   }
 
   function isScreenRecorderTool(toolId: string): boolean {
@@ -2065,6 +2143,13 @@ export function createBox() {
     set tesseractMessage(value) { tesseractMessage = value; },
     get tesseractMissing() { return tesseractMissing; },
     get overlaps() { return overlaps; },
+    ownerOpens,
+    get showAllTools() { return showAllTools; },
+    setShowAllTools(value: boolean) {
+      showAllTools = value;
+      void setPreference('show_all_tools', value ? 'true' : 'false').catch(() => {});
+    },
+    get browseHiddenCount() { return browseHiddenCount; },
     set overlaps(value) { overlaps = value; },
     get peerRequestId() { return peerRequestId; },
     set peerRequestId(value) { peerRequestId = value; },
@@ -2110,6 +2195,9 @@ export function createBox() {
     get onboardingReady() { return onboardingReady; },
     set onboardingReady(value) { onboardingReady = value; },
     get onboardingVisible() { return onboardingVisible; },
+    get whatsNewVisible() { return whatsNewVisible; },
+    whatsNew: WHATS_NEW,
+    dismissWhatsNew,
     set onboardingVisible(value) { onboardingVisible = value; },
     get onboardingComplete() { return onboardingComplete; },
     set onboardingComplete(value) { onboardingComplete = value; },
@@ -2219,6 +2307,8 @@ export function createBox() {
     get plannedTools() { return plannedTools; },
     get resultAnnouncement() { return resultAnnouncement; },
     get recentToolIds() { return recentToolIds; },
+    get frequentToolIds() { return frequentToolIds; },
+    forgetSearchLearning,
     get activeJob() { return activeJob; },
     get isCompact() { return isCompact; },
     get mediaProbe() { return mediaProbe; },
