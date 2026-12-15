@@ -187,7 +187,7 @@ export async function watchJobUpdates(handler: (job: JobSnapshot) => void): Prom
   return listen<JobSnapshot>('arcade://job-update', ({ payload }) => handler(payload));
 }
 
-export type PreferenceKey = 'onboarding_complete' | 'theme' | 'dashboard_page' | 'show_all_tools' | 'whats_new_seen' | 'system_material';
+export type PreferenceKey = 'onboarding_complete' | 'theme' | 'dashboard_page' | 'show_all_tools' | 'whats_new_seen' | 'system_material' | 'sound_enabled' | 'sound_volume' | 'sound_frequent';
 
 export async function getPreference(key: PreferenceKey): Promise<string | null> {
   requireDesktopRuntime();

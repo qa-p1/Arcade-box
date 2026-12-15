@@ -7,9 +7,9 @@
   import ShortcutRecorder from '../lib/ShortcutRecorder.svelte';
   import KeyChips from '../lib/KeyChips.svelte';
   import {
-    aboutInfo, chooseSaveFolder, clearClipboardHistory, clipboardHistoryStatus, copyText, diagnostics, loginItem, openLogs, openNotices,
+    aboutInfo, chooseSaveFolder, getPreference, clearClipboardHistory, clipboardHistoryStatus, copyText, diagnostics, loginItem, openLogs, openNotices,
     openReviewedUrl, openTools, saveFolder, setClipboardHistoryEnabled, setClipboardHistoryExclusions, setClipboardHistoryRetention,
-    setLoginItem, setPreference, setShortcut, shortcutOwner, systemMaterial, type AboutInfo, type LoginItem, type SystemMaterial,
+    setLoginItem, setPreference, setShortcut, shortcutOwner, systemMaterial, type AboutInfo, type LoginItem, type PreferenceKey, type SystemMaterial,
   } from '../lib/arcade';
   import type { ClipboardHistoryStatus } from '../lib/contracts';
   import { privacyLabel } from '../lib/tool-utils';
@@ -62,6 +62,14 @@
   let copied = $state(false);
   let busy = $state('');
   let error = $state('');
+  // Box's own Sounds choices; "same" follows the choice made for all Arcade apps.
+  const SAME = 'Same as all Arcade apps';
+  const soundRows: { key: PreferenceKey; title: string; sub?: string; options: [string, string][] }[] = [
+    { key: 'sound_enabled', title: 'Sounds', options: [['same', SAME], ['true', 'On'], ['false', 'Off']] },
+    { key: 'sound_volume', title: 'Volume', options: [['same', SAME], ['25', '25%'], ['50', '50%'], ['75', '75%'], ['100', '100%']] },
+    { key: 'sound_frequent', title: 'Frequent sounds', sub: 'The tick as each step of a batch finishes.', options: [['same', SAME], ['true', 'On'], ['false', 'Off']] },
+  ];
+  let sound = $state<Record<string, string>>({ sound_enabled: 'same', sound_volume: 'same', sound_frequent: 'same' });
   const shortcut = $derived(box.shortcutInfo?.triggerDescription || box.shortcutInfo?.trigger_description || '');
   const shortcutState = $derived(box.shortcutInfo?.state.toLowerCase() ?? '');
   const onlineTools = $derived(box.runnableTools.filter((tool) => privacyLabel(tool.privacyClass) !== 'LOCAL'));
@@ -80,6 +88,11 @@
     void systemMaterial().then((state) => { material = state; }).catch(() => {});
     void saveFolder().then((path) => { folder = path; }).catch(() => {});
     void aboutInfo().then((info) => { about = info; }).catch(() => {});
+    for (const row of soundRows) {
+      void getPreference(row.key).then((value) => {
+        if (value && row.options.some(([id]) => id === value)) sound[row.key] = value;
+      }).catch(() => {});
+    }
     void clipboardHistoryStatus().then((status) => { clipboard = status; exclusions = status.excludedApplications.join('\n'); }).catch(() => {});
   });
 
@@ -144,6 +157,14 @@
         <button type="button" class="btn sm" disabled={busy === 'folder'} onclick={() => void act('folder', async () => { folder = await chooseSaveFolder(); }, "Couldn't change the save folder.")}>{folder ? 'Change…' : 'Choose…'}</button>
       </div>
     </div>
+    {#each soundRows as row (row.key)}
+      <div class="row">
+        <span class="row-main"><span class="row-title">{row.title}</span>{#if row.sub}<span class="row-sub">{row.sub}</span>{/if}</span>
+        <select class="input select sm" aria-label={row.title} value={sound[row.key]} disabled={busy === row.key} onchange={(event) => { const value = event.currentTarget.value; void act(row.key, async () => { await setPreference(row.key, value); sound[row.key] = value; }, "Couldn't change the sound setting."); }}>
+          {#each row.options as [id, label] (id)}<option value={id}>{label}</option>{/each}
+        </select>
+      </div>
+    {/each}
     <div class="row">
       <span class="row-main"><span class="row-title">Welcome</span><span class="row-sub">Show the first-run steps in the Island again.</span></span>
       <button type="button" class="btn sm" onclick={() => void act('welcome', box.showWelcomeAgain, "Couldn't show the welcome.")}>Show again</button>
