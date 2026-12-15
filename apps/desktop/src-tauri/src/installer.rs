@@ -682,6 +682,8 @@ pub fn uninstall(environment: &Environment, remove_data: bool) -> io::Result<boo
     // is not the environment's when ARCADE_HOME redirects the installation;
     // install::uninstall only clears the environment's.
     arcade_link::runtime::remove_unpacked_of(&arcade_link::runtime::unpacked_root(), ME);
+    // Box's entry in the Windows Sound panel (Link SPEC §8.8).
+    let _ = arcade_link::sound::unregister(ME);
     #[cfg(target_os = "macos")]
     if let Some(cli) = cli {
         remove_file(&cli)?;

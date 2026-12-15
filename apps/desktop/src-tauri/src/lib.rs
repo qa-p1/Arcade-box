@@ -66,6 +66,7 @@ mod paste_plain;
 mod portable_settings;
 mod screen_capture;
 mod shortcut_syntax;
+mod sounds;
 mod tray;
 #[cfg(target_os = "linux")]
 mod wayland_shortcut;
@@ -325,10 +326,14 @@ pub fn run(args: Vec<String>) {
                 let _ = runtime.storage().set_setting("global_shortcut", previous);
                 Some(previous.into())
             });
+            sounds::init(&sounds::SoundSetting::read(|key| {
+                runtime.storage().setting(key).ok().flatten()
+            }));
             let event_app = app.handle().clone();
             let jobs = JobManager::new(
                 runtime.clone(),
                 Arc::new(move |snapshot| {
+                    sounds::job_update(&snapshot);
                     link::job_update(&event_app, &snapshot);
                     job_notice::job_update(&event_app, &snapshot);
                     let _ = event_app.emit("arcade://job-update", snapshot);

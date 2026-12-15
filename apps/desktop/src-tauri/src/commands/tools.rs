@@ -134,6 +134,9 @@ pub(crate) fn get_preference(
             | "show_all_tools"
             | "whats_new_seen"
             | "system_material"
+            | "sound_enabled"
+            | "sound_volume"
+            | "sound_frequent"
     ) {
         return Err("Unknown preference".into());
     }
@@ -167,6 +170,10 @@ pub(crate) fn set_preference(
                     .split('.')
                     .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
         }
+        // Box's own Sounds choices; "same" follows all Arcade apps (sounds.rs).
+        "sound_enabled" | "sound_volume" | "sound_frequent" => {
+            crate::sounds::valid_preference(&key, &value)
+        }
         _ => false,
     };
     if !valid {
@@ -185,6 +192,11 @@ pub(crate) fn set_preference(
         for window in app.webview_windows().values() {
             let _ = window.set_theme(native_theme);
         }
+    }
+    if key.starts_with("sound_") {
+        crate::sounds::set(&crate::sounds::SoundSetting::read(|key| {
+            runtime.storage().setting(key).ok().flatten()
+        }));
     }
     Ok(())
 }
@@ -282,7 +294,9 @@ pub(crate) fn list_activity(
 
 #[tauri::command(async)]
 pub(crate) fn undo_activity(id: i64, runtime: tauri::State<'_, Arc<Arcade>>) -> Result<(), String> {
-    arcade_core::pipeline::undo_activity(&runtime, id)
+    arcade_core::pipeline::undo_activity(&runtime, id)?;
+    crate::sounds::undone();
+    Ok(())
 }
 
 #[tauri::command(async)]

@@ -22,8 +22,8 @@ repository = "https://github.com/qa-p1/Arcade-box"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 thiserror = "2.0"
-# Released shared install and tray-host APIs.
-arcade-link = { git = "https://github.com/qa-p1/Arcade-Link", tag = "v1.4.0", features = ["engines", "install", "trayhost"] }
+# Shared install, tray-host and (desktop) sound APIs; the v1.5.0 commit until it is tagged.
+arcade-link = { git = "https://github.com/qa-p1/Arcade-Link", rev = "6e845987d10c0d62e0ba1d54b65fa3f5b902476f", features = ["engines", "install", "trayhost"] }
 
 # zxing-cpp's bundled C++ build follows the opt-level: at 0 CMake builds Debug,
 # which links MSVC's debug runtime (unresolved _CrtDbgReport on Windows).

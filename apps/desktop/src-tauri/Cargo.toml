@@ -24,7 +24,7 @@ tauri-plugin-dialog = { version = "2.7", default-features = false, features = ["
 tauri-plugin-opener = "2.5"
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2.3"
-arcade-link = { workspace = true, features = ["watch"] }
+arcade-link = { workspace = true, features = ["watch", "sound"] }
 serde_json.workspace = true
 regex = "1.13"
 # Dragging a finished file out of Box into a file manager or another app.

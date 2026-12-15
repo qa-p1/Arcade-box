@@ -2,6 +2,15 @@
 
 All notable changes to Arcade Box. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Sounds.** A job that takes a moment is heard starting, each finished step of a batch ticks, and it ends with a
+  done or failure sound; a job that finishes at once makes one short sound, and Undo has its own. Cancelling is silent.
+  Sounds follow the setting for all Arcade apps and the system's own volume and mute; Settings › General has Box's own
+  Sounds, Volume and Frequent sounds.
+
 ## [1.3.0] - 2026-12-15
 
 ### Added
