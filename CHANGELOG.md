@@ -24,6 +24,8 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 ### Fixed
 
 - On Linux and macOS, Arcade Tools opened from Box no longer stays in the process list after it closes.
+- wasmtime 36.0.25, for two security advisories (RUSTSEC-2026-0691 and RUSTSEC-2026-0693) in the engine that runs
+  plugins.
 
 ## [1.4.0] - 2026-12-15
 
