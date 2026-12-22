@@ -20,4 +20,4 @@ Tools added in the regrouped catalog keep their documentation in the form help t
 - **PDF:** sign (typed or image signature, visible only), fill AcroForm fields (list, then fill), and compress to a target size with Ghostscript.
 - **Images:** HEIC/AVIF input, compress to a target size, passport photos and print sheets, combine, watermark, and favicon sets use libvips and ImageMagick.
 - **Web:** video transcript and thumbnail (yt-dlp), webpage to PDF or full-page screenshot (an installed Chromium-family or Firefox-family browser; the latter produces image-only PDFs), and download all page images (static HTML only). The website checker answers "is this site down?" with curl and the system `ping`.
-- **Everyday utilities:** emoji picker, colour converter with WCAG contrast, percentage/discount/tax/tip, loan EMI, timer and stopwatch (in the window), random picker, lorem ipsum, and Excel ↔ CSV.
+- **Everyday utilities:** emoji picker, color converter with WCAG contrast, percentage/discount/tax/tip, loan EMI, timer and stopwatch (in the window), random picker, lorem ipsum, and Excel ↔ CSV.

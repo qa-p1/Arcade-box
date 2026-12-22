@@ -757,10 +757,10 @@
   .flow-blocks { overflow-wrap: anywhere; }
   .flow-last { display: flex; align-items: center; gap: 5px; color: var(--ok-ink); font-size: var(--fs-small); }
   .flow-last.failed { color: var(--danger-ink); }
-  .flow-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .flow-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 -10px -4px; }
   .flow-card-actions .icon-button { margin-left: auto; }
   .template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-top: 10px; }
-  .template-card { display: grid; gap: 4px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--ink); background: transparent; text-align: left; cursor: pointer; }
+  .template-card { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--ink); background: transparent; text-align: left; cursor: pointer; }
   .template-card:hover { background: var(--hover); }
   .template-card span { color: var(--ink-3); font-size: var(--fs-small); }
 

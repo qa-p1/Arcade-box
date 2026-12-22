@@ -150,7 +150,7 @@ const runLabels: Record<string, string> = {
   'arcade.text.lorem': 'Generate text',
   'arcade.convert.percentage': 'Calculate',
   'arcade.convert.loan': 'Calculate EMI',
-  'arcade.convert.color': 'Convert colour',
+  'arcade.convert.color': 'Convert color',
   'arcade.convert.excel-csv': 'Convert spreadsheet',
   'arcade.utility.emoji': 'Search emoji',
   'arcade.utility.timer': 'Start',

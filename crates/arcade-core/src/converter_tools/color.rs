@@ -19,7 +19,7 @@ pub(super) fn convert(request: &ToolRequest, text: &str) -> Result<Value, String
         value => value,
     };
     let (against, against_alpha) =
-        parse_alpha(against_text).map_err(|error| format!("Contrast colour: {error}"))?;
+        parse_alpha(against_text).map_err(|error| format!("Contrast color: {error}"))?;
     // What the eye sees: a translucent background over a white page, and the
     // translucent colour over that background. Contrast of the raw channels
     // would grade half-transparent black on white as 21:1.
@@ -104,15 +104,14 @@ fn parse_alpha(text: &str) -> Result<(Rgb, f64), String> {
     let value = text.trim().to_ascii_lowercase();
     if value.is_empty() {
         return Err(
-            "Enter a colour such as #ff8800, rgb(255, 136, 0), hsl(32, 100%, 50%), or orange"
-                .into(),
+            "Enter a color such as #ff8800, rgb(255, 136, 0), hsl(32, 100%, 50%), or orange".into(),
         );
     }
     if let Some(color) = parse_hex(&value) {
         return Ok((color, hex_alpha(&value)));
     }
     if let Some((_, hex_value)) = NAMED.iter().find(|(name, _)| *name == value) {
-        return Ok((parse_hex(hex_value).expect("named colours are valid"), 1.0));
+        return Ok((parse_hex(hex_value).expect("named colors are valid"), 1.0));
     }
     // B-17: say what is wrong instead of "`…` is not a number".
     if value == "transparent" {
@@ -120,12 +119,12 @@ fn parse_alpha(text: &str) -> Result<(Rgb, f64), String> {
     }
     if let Some(digits) = value.strip_prefix('#') {
         return Err(format!(
-            "`#{digits}` is not a hex colour; use 3, 4, 6 or 8 digits from 0–9 and a–f, like #ff8800"
+            "`#{digits}` is not a hex color; use 3, 4, 6 or 8 digits from 0–9 and a–f, like #ff8800"
         ));
     }
     if value.chars().all(|c| c.is_ascii_alphabetic()) {
         return Err(format!(
-            "`{}` is not a colour name we know; try a CSS name like orange, or a code like #ff8800",
+            "`{}` is not a color name we know; try a CSS name like orange, or a code like #ff8800",
             text.trim()
         ));
     }
@@ -171,7 +170,7 @@ fn parse_alpha(text: &str) -> Result<(Rgb, f64), String> {
         ));
     }
     if parts.len() < 3 || parts.len() > 4 {
-        return Err(format!("Could not read `{text}` as a colour"));
+        return Err(format!("Could not read `{text}` as a color"));
     }
     let alpha = match parts.get(3) {
         None => 1.0,
@@ -216,7 +215,7 @@ fn parse_alpha(text: &str) -> Result<(Rgb, f64), String> {
             };
             from_oklab(lightness, ok_a, ok_b)
         }
-        other => return Err(format!("Unsupported colour format `{other}`")),
+        other => return Err(format!("Unsupported color format `{other}`")),
     };
     Ok((color, alpha))
 }
@@ -560,14 +559,10 @@ mod tests {
         assert!(
             parse_alpha("#gggggg")
                 .unwrap_err()
-                .contains("not a hex colour")
+                .contains("not a hex color")
         );
-        assert!(parse_alpha("#12").unwrap_err().contains("not a hex colour"));
-        assert!(
-            parse_alpha("notacolor")
-                .unwrap_err()
-                .contains("colour name")
-        );
+        assert!(parse_alpha("#12").unwrap_err().contains("not a hex color"));
+        assert!(parse_alpha("notacolor").unwrap_err().contains("color name"));
         assert_eq!(parse_alpha("transparent").unwrap().1, 0.0);
         let (orange, _) = parse_alpha("cmyk(0%, 47%, 100%, 0%)").unwrap();
         assert_eq!((orange.r, orange.g, orange.b), (255, 135, 0));

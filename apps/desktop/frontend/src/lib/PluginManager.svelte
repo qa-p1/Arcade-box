@@ -152,7 +152,7 @@
   {/if}
 
   {#if loading}<div class="catalog-loading"><span class="spinner"></span><span>Loading installed plugins…</span></div>
-  {:else if plugins.length === 0 && !preview}<div class="pipeline-empty"><span class="pipeline-empty-icon"><Icon name="shield" size={23} /></span><strong>No plugins installed</strong><span>Choose a local package folder to review and install an Arcade Box plugin.</span></div>{/if}
+  {:else if plugins.length === 0 && !preview}<div class="empty-state"><Icon name="shield" size={24} /><h2>No plugins yet</h2><p>Choose a plugin's folder. Box shows what it can reach before you install it.</p></div>{/if}
 
   {#if plugins.length > 0}
     <section class="catalog-section plugin-installed-section">

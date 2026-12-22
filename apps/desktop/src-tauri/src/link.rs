@@ -764,6 +764,21 @@ pub struct ConnectedApps {
     last_error: Option<String>,
 }
 
+/// What Box and `peer` do together, for Settings › Connected apps.
+fn together(peer: &str) -> &'static str {
+    use arcade_link::ids;
+    match peer {
+        ids::LENS => "Select the area for Box's screen tools, and recognize captures.",
+        ids::LOOK => "Preview files and results.",
+        ids::CLIPBOARD => "Open your copy history, and send results to your devices.",
+        ids::SHELF => "Keep results on a shelf.",
+        ids::WHEEL => "Add tools, presets and flows to the wheel.",
+        ids::FIND => "Run tools and flows on files from your search.",
+        ids::TOOLS => "Manage Box's updates and shortcuts.",
+        _ => arcade_link::manifest::peer_description(ids::BOX, peer),
+    }
+}
+
 #[tauri::command(async)]
 pub fn connected_apps(runtime: tauri::State<'_, Arc<Arcade>>) -> ConnectedApps {
     let locations = Locations::discover();
@@ -788,7 +803,7 @@ pub fn connected_apps(runtime: tauri::State<'_, Arc<Arcade>>) -> ConnectedApps {
                 state: state.into(),
                 version,
                 enabled: !settings.disabled_peers.iter().any(|p| p == id),
-                pitch: arcade_link::manifest::app_pitch(id).into(),
+                pitch: together(id).into(),
                 endpoint: locations.endpoint(id).display().to_string(),
             }
         })
@@ -1055,4 +1070,20 @@ pub fn pipeline_link_actions(runtime: tauri::State<'_, Arc<Arcade>>) -> Vec<serd
             "accepts":action.accepts,"produces":action.produces,"effects":action.effects,"interactive":action.interactive
         })).collect::<Vec<_>>()
     }).collect())
+}
+
+#[cfg(test)]
+mod connected_tests {
+    use super::*;
+
+    #[test]
+    fn every_app_says_what_it_does_with_box() {
+        for id in arcade_link::ids::APPS
+            .iter()
+            .filter(|id| **id != arcade_link::ids::BOX)
+        {
+            assert!(!together(id).is_empty(), "{id}");
+            assert_ne!(together(id), arcade_link::manifest::app_pitch(id), "{id}");
+        }
+    }
 }
