@@ -190,6 +190,8 @@ button { color: inherit; }
 .input-footer { position: sticky; z-index: 2; bottom: 0; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-width: 0; padding: 10px 10px 10px 14px; border-top: 1px solid var(--line); border-radius: 0 0 13px 13px; background: var(--panel); }
 .privacy-hint { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: var(--fs-small); }
 .run-button, .pipeline-primary-button { justify-content: center; gap: 8px; min-height: 34px; padding: 0 8px 0 12px; border: 0; border-radius: 10px; color: var(--primary-ink); background: var(--primary); font-size: var(--fs-body); font-weight: 600; cursor: pointer; transition: opacity 120ms ease, transform 90ms ease, filter 120ms ease; }
+/* No key chip at its end, so the same room on both sides. */
+.pipeline-primary-button { padding: 0 14px 0 12px; }
 .run-button:hover:not(:disabled), .pipeline-primary-button:hover:not(:disabled) { filter: brightness(1.08); }
 .run-button:active:not(:disabled), .pipeline-primary-button:active:not(:disabled) { transform: scale(.97); }
 .run-button:disabled, .pipeline-primary-button:disabled { opacity: .35; cursor: default; }

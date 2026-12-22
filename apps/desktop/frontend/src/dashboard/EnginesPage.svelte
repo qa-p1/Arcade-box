@@ -7,14 +7,16 @@
   const box = useBox();
   // The engines Box's own tools need, shown found or not, as in Arcade Tools.
   const engines = [
-    { capability: 'media.ffmpeg', name: 'FFmpeg', usedFor: 'Video and audio tools' },
-    { capability: 'image.vips', name: 'libvips', usedFor: 'Image tools' },
-    { capability: 'pdf.merge', name: 'qpdf', usedFor: 'PDF tools' },
-    { capability: 'ocr.tesseract', name: 'Tesseract', usedFor: 'Text recognition (OCR)' },
-    { capability: 'pdf.render', name: 'Poppler', usedFor: 'PDF pages to images, PDF text and details' },
-    { capability: 'media.ytdlp', name: 'yt-dlp', usedFor: 'Video and audio downloads' },
-    { capability: 'network.http', name: 'curl', usedFor: 'Web and network tools' },
+    { capability: 'media.ffmpeg', name: 'FFmpeg', usedFor: 'Video and audio tools', packages: 'ffmpeg' },
+    { capability: 'image.vips', name: 'libvips', usedFor: 'Image tools', packages: 'libvips (Arch, Alpine), libvips-tools (Debian, Ubuntu) or vips-tools (Fedora)' },
+    { capability: 'pdf.merge', name: 'qpdf', usedFor: 'PDF tools', packages: 'qpdf' },
+    { capability: 'ocr.tesseract', name: 'Tesseract', usedFor: 'Text recognition (OCR)', packages: '' },
+    { capability: 'pdf.render', name: 'Poppler', usedFor: 'PDF pages to images, PDF text and details', packages: 'poppler (Arch) or poppler-utils (Debian, Ubuntu, Fedora)' },
+    { capability: 'media.ytdlp', name: 'yt-dlp', usedFor: 'Video and audio downloads', packages: 'yt-dlp' },
+    { capability: 'network.http', name: 'curl', usedFor: 'Web and network tools', packages: 'curl' },
   ];
+  // What to install when one is missing, as Linux distributions name it.
+  const onLinux = /linux/i.test(navigator.userAgent);
   const names: Record<string, string> = {
     'image.model.background-removal': 'Background removal model',
     'image.model.upscale': 'Upscaling model',
@@ -70,7 +72,7 @@
         <div class="row">
           <div class="row-main">
             <h2 class="row-title" id="engine-{engine.name}">{engine.name}</h2>
-            <div class="row-sub">{engine.usedFor}{#if provider} · {provider.version} · {source(provider)}{/if}</div>
+            <div class="row-sub">{engine.usedFor}{#if provider}{` · ${provider.version} · ${source(provider)}`}{:else if onLinux && engine.packages}{` · Install the package ${engine.packages}`}{/if}</div>
             {#if provider}<div class="path row-path">{provider.executablePath}</div>{/if}
           </div>
           {#if provider}
@@ -113,7 +115,8 @@
   .engine + .engine { border-top: 1px solid var(--line); }
   h2.row-title { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
   .row-path { margin-top: var(--sp-2); color: var(--muted); }
-  .row-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding-left: var(--sp-14); }
+  /* Continues its engine's row: no line between them. */
+  .engine > .row-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-top: calc(var(--sp-8) * -1); padding-left: var(--sp-14); border-top: 0; }
   .row-extra .row-sub { flex: 1 1 240px; margin: 0; }
   .skel-a { width: 30%; }
   .skel-b { width: 55%; margin-top: var(--sp-8); }

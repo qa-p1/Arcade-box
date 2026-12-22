@@ -73,6 +73,8 @@
   /* The categories scroll on their own, so a short window keeps the pages,
      the footer and every label (ellipsised) in view. */
   .category-list { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+  /* The longest category fits without an ellipsis. */
+  .category-list .tab-button { gap: var(--sp-8); padding-right: var(--sp-2); }
   .sidebar-empty { padding: var(--sp-6) var(--sp-10); color: var(--muted); font-size: var(--fs-small); }
   .sidebar-foot { flex: none; margin-top: var(--sp-12); }
   /* The icon rail: a line between pages and categories instead of the caption (still the list's label). */

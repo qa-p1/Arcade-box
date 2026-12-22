@@ -130,10 +130,14 @@ pub fn open_tools() -> Result<(), String> {
         .get(arcade_link::ids::TOOLS)
         .ok_or("Arcade Tools isn't installed.")?;
     let mut command = arcade_link::process::command(&manifest.executable);
-    arcade_link::childenv::sanitize(&mut command)
+    let mut child = arcade_link::childenv::sanitize(&mut command)
         .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Couldn't open Arcade Tools: {e}"))
+        .map_err(|e| format!("Couldn't open Arcade Tools: {e}"))?;
+    // Waited for on its own thread: on Linux and macOS it would stay in the process list after it ends.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 #[cfg(test)]

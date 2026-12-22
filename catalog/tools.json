@@ -2576,7 +2576,7 @@
           },
           {
             "key": "color",
-            "label": "Text colour",
+            "label": "Text color",
             "type": "select",
             "default": "white",
             "choices": [
@@ -8395,7 +8395,7 @@
           },
           {
             "key": "background",
-            "label": "Include background colours and images",
+            "label": "Include background colors and images",
             "type": "toggle",
             "default": true,
             "showWhen": {
@@ -10604,8 +10604,8 @@
       "id": "arcade.convert.color",
       "version": "0.1.0",
       "apiVersion": "1",
-      "name": "Colour Converter / Contrast",
-      "description": "Convert colours between HEX, RGB, HSL, and HSV and check WCAG text contrast.",
+      "name": "Color Converter / Contrast",
+      "description": "Convert colors between HEX, RGB, HSL, and HSV and check WCAG text contrast.",
       "category": "Converters & Calculators",
       "aliases": [
         "color converter",
@@ -10640,7 +10640,7 @@
         "version": 1,
         "input": {
           "kind": "text",
-          "label": "Colour: #ff8800, rgb(255,136,0), hsl(32,100%,50%), or a name"
+          "label": "Color: #ff8800, rgb(255,136,0), hsl(32,100%,50%), or a name"
         },
         "controls": [
           {
@@ -10649,7 +10649,7 @@
             "type": "text",
             "default": "#ffffff",
             "placeholder": "#ffffff",
-            "help": "Background (or text) colour for the WCAG contrast check."
+            "help": "Background (or text) color for the WCAG contrast check."
           }
         ]
       },

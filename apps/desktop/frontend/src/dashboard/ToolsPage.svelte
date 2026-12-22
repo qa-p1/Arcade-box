@@ -11,7 +11,8 @@
   const subtitle = $derived(
     box.catalogMode === 'recent' ? 'Tools you used lately, newest first.'
       : box.dashboardQuery.trim() ? `${count} of ${box.runnableTools.length} tools`
-        : `${count} ${count === 1 ? 'tool' : 'tools'}`,
+        : box.catalogMode === 'favorites' && count === 0 ? 'The tools you starred.'
+          : `${count} ${count === 1 ? 'tool' : 'tools'}`,
   );
 </script>
 
@@ -79,7 +80,7 @@
         <button type="button" class="card clickable tool-card" onclick={() => box.openTool(tool, true)}>
           <span class="glyph-tile"><Icon name={box.iconForCategory(tool.category)} size={18} /></span>
           <span class="tool-name">{tool.name}</span>
-          <span class="tool-description">{tool.description}</span>
+          <span class="tool-description" title={tool.description}>{tool.description}</span>
           {#if online}<span class="badge warn tool-badge" title="Uses an online service">online</span>{/if}
         </button>
         <button
@@ -104,12 +105,15 @@
   .show-all { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .show-all .muted { opacity: 0.7; }
   .tool-card-wrap { position: relative; min-width: 0; }
-  .tool-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: var(--sp-12); row-gap: var(--sp-2); width: 100%; height: 100%; min-width: 0; padding-right: 44px; color: inherit; font: inherit; text-align: left; }
+  .tool-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: var(--sp-12); row-gap: var(--sp-2); width: 100%; height: 100%; min-width: 0; color: inherit; font: inherit; text-align: left; }
   .tool-card .glyph-tile { grid-row: 1 / 3; }
-  .tool-name { min-width: 0; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
-  .tool-description { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-small); -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  /* Room for the star beside the name only: the description has the whole width. */
+  .tool-name { min-width: 0; padding-right: var(--sp-20); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+  .tool-description { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-small); -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
   .tool-badge { grid-column: 2; justify-self: start; margin-top: var(--sp-6); }
   .favorite { position: absolute; top: var(--sp-10); right: var(--sp-10); opacity: 0; }
+  /* No hover to reveal it with: a touch screen always shows the star. */
+  @media (hover: none) { .favorite { opacity: 1; } }
   .tool-card-wrap:hover .favorite, .favorite:focus-visible, .favorite.on { opacity: 1; }
   .favorite.on { color: var(--accent-ink); }
   .skeleton-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8) var(--sp-12); }

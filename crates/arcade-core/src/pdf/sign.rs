@@ -57,7 +57,7 @@ pub(super) fn sign(
     let ink = match option_str(request, "ink", "blue") {
         "blue" => "#1a3a8f",
         "black" => "#111111",
-        other => return Err(format!("Unknown ink colour: {other}")),
+        other => return Err(format!("Unknown ink color: {other}")),
     };
 
     // 1. A transparent, tightly trimmed signature PNG.

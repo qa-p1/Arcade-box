@@ -4,6 +4,29 @@ All notable changes to Arcade Box. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Added
+
+- **Engines say what to install.** On Linux, an engine that isn't found names its package for Arch, Debian, Ubuntu and
+  Fedora.
+- Connected apps includes Arcade Control's icon and name.
+
+### Changed
+
+- Tool cards use their whole width for the description and show up to three lines of it; the full text is in the
+  tooltip. On a touch screen the star is always visible.
+- Flow templates and flow cards line up: titles keep one distance to their text, and a card's buttons start at its edge.
+- The sidebar shows "Converters & Calculators" in full.
+- Settings › Connected apps says what Box does with each app, not the app's own slogan.
+- "Color" is spelled one way in tool names, options and messages, so searching `color` marks the Color Converter too.
+  Searching `colour` still finds it.
+- The empty Plugins page looks like the other empty pages.
+
+### Fixed
+
+- On Linux and macOS, Arcade Tools opened from Box no longer stays in the process list after it closes.
+- wasmtime 36.0.25, for two security advisories (RUSTSEC-2026-0691 and RUSTSEC-2026-0693) in the engine that runs
+  plugins.
+
 ## [1.4.0] - 2026-12-15
 
 ### Added
